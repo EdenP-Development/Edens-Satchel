@@ -105,6 +105,48 @@ try:
     if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Tool process stop not verified")
     check_tools()
     print("TOOLS_COLD_RESTART PASS: history UI and exact history/preferences bytes preserved",flush=True)
+    # Simulate interruption after some records were replaced, with the previous snapshot journaled.
+    import base64, hashlib
+    shell("am","force-stop",PACKAGE)
+    def seed(name,data):
+        subprocess.run(["adb","-s",SERIAL,"shell","run-as",PACKAGE,"sh","-c","'cat > files/"+name+"'"],input=data,check=True,timeout=30)
+    def pack(value):
+        return base64.b64encode(value).decode("ascii")
+    previous_counters=b"3\n1:19:UUEtSGVhbHRo\n2:125:UUFER29sZA=="
+    previous_history=b"20:2:17,8\n6:-1:4"
+    previous_prefs=b"true,false,false"
+    body="\n".join(["eden-satchel-backup","1","counters:"+pack(previous_counters),"history:"+pack(previous_history),"preferences:"+pack(previous_prefs)]).encode()
+    pending=b"eden-restore-pending\n"+body+b"\nsha256:"+hashlib.sha256(body).hexdigest().encode()
+    seed("restore-journal.record",pending)
+    seed("table-counters.record",b"eden-local\n1\n1")
+    seed("roll-history.record",b"eden-local\n1\n")
+    seed("preferences.record",b"eden-local\n1\nfalse")
+    launch()
+    node("Preferences ready.")
+    tap("Tabletop counters")
+    node("QA-Health")
+    node("19")
+    node("QADGold")
+    node("125")
+    expected={"table-counters.record":previous_counters,"roll-history.record":previous_history,"preferences.record":previous_prefs}
+    for name,value in expected.items():
+        if adb("exec-out","run-as",PACKAGE,"cat","files/"+name)!=b"eden-local\n1\n"+value:
+            raise RuntimeError("Recovery record mismatch: "+name)
+    if adb("exec-out","run-as",PACKAGE,"cat","files/restore-journal.record")!=b"eden-restore-idle\n":
+        raise RuntimeError("Recovery journal not settled")
+    print("STARTUP_RECOVERY PASS: previous tool snapshot restored before access",flush=True)
+    shell("am","force-stop",PACKAGE)
+    seed("restore-journal.record",b"invalid recovery journal")
+    launch()
+    node("Recovery required. Your existing records are protected.")
+    tap("Retry recovery")
+    node("Recovery required. Your existing records are protected.")
+    for name,value in expected.items():
+        if adb("exec-out","run-as",PACKAGE,"cat","files/"+name)!=b"eden-local\n1\n"+value:
+            raise RuntimeError("Blocked recovery modified record: "+name)
+    if adb("exec-out","run-as",PACKAGE,"cat","files/restore-journal.record")!=b"invalid recovery journal":
+        raise RuntimeError("Invalid journal was overwritten")
+    print("STARTUP_RECOVERY_BLOCKED PASS: invalid journal and tool records preserved",flush=True)
 finally:
     # Preserve the primary error even if cleanup fails.
     for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml")]:
