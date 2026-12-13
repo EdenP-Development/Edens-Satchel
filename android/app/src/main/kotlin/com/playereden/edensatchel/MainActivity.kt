@@ -141,9 +141,17 @@ class MainActivity : ComponentActivity() {
         load()
         loadPreferences()
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = SatchelColors) {
                 Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                        var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        if (trayOpen) {
+                            DiceTray(active = active, onBack = { trayOpen = false })
+                        } else {
+                        Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                        Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
+                        Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
+                        HorizontalDivider()
                         Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         if (!busy || writable) Text(stringResource(R.string.count, count))
                         Button(onClick = ::increment, enabled = active && !busy && writable,
@@ -161,6 +169,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Text(stringResource(prefsMessage), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         Text(stringResource(if (active) R.string.foreground_active else R.string.foreground_paused))
+                        }
                     }
                 }
             }

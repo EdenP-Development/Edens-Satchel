@@ -1,0 +1,118 @@
+package com.playereden.edensatchel
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import com.playereden.edensatchel.core.*
+
+private val Gold = Color(0xFFD7BD8A)
+private val Cream = Color(0xFFE6D4AE)
+internal val SatchelColors = darkColorScheme(
+    primary = Gold, onPrimary = Color(0xFF24251E),
+    background = Color(0xFF24251E), onBackground = Cream,
+    surface = Color(0xFF34382D), onSurface = Cream,
+    surfaceVariant = Color(0xFF414034), onSurfaceVariant = Color(0xFFC6C3AE),
+    outline = Color(0xFF9B906E)
+)
+
+@Composable
+private fun DieGlyph(die: Die, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val vertices = when (die) {
+            Die.D4 -> listOf(.5f to .06f,.94f to .88f,.06f to .88f)
+            Die.D6 -> listOf(.5f to .05f,.92f to .26f,.92f to .74f,.5f to .95f,.08f to .74f,.08f to .26f)
+            Die.D8 -> listOf(.5f to .03f,.96f to .5f,.5f to .97f,.04f to .5f)
+            Die.D10, Die.D100 -> listOf(.5f to .03f,.88f to .3f,.79f to .7f,.5f to .97f,.21f to .7f,.12f to .3f)
+            Die.D12 -> listOf(.5f to .03f,.86f to .19f,.96f to .55f,.72f to .9f,.3f to .94f,.04f to .58f,.13f to .2f)
+            Die.D20 -> listOf(.5f to .03f,.91f to .24f,.96f to .72f,.5f to .97f,.04f to .72f,.09f to .24f)
+        }
+        fun point(p: Pair<Float,Float>) = Offset(p.first * size.width,p.second * size.height)
+        val path = Path().apply {
+            val first = point(vertices.first()); moveTo(first.x,first.y)
+            vertices.drop(1).forEach { val p = point(it); lineTo(p.x,p.y) }
+            close()
+        }
+        drawPath(path, Color(0xFF40543D))
+        val center = Offset(size.width * .5f,size.height * .5f)
+        vertices.forEachIndexed { i,v ->
+            if (i % 2 == 0) drawLine(Gold.copy(alpha=.55f),point(v),center,1.dp.toPx())
+        }
+        drawPath(path,Gold,style=Stroke(1.5.dp.toPx()))
+    }
+}
+
+@Composable
+internal fun DiceTray(active: Boolean, onBack: () -> Unit) {
+    var sides by rememberSaveable { mutableIntStateOf(20) }
+    var quantity by rememberSaveable { mutableIntStateOf(1) }
+    var modifier by rememberSaveable { mutableIntStateOf(0) }
+    var faces by rememberSaveable { mutableStateOf(intArrayOf()) }
+    var lastSides by rememberSaveable { mutableIntStateOf(20) }
+    var lastModifier by rememberSaveable { mutableIntStateOf(0) }
+    val roller = remember { DiceRoller() }
+    val die = Die.entries.first { it.sides == sides }
+    BackHandler(onBack = onBack)
+    OutlinedButton(onClick=onBack,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
+    Text("Dice tray",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
+    Text("Choose your dice. Make your roll.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Die.entries.toList().chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    row.forEach { item ->
+                        FilterChip(selected=die==item,onClick={sides=item.sides},enabled=active,
+                            modifier=Modifier.weight(1f).heightIn(min=60.dp).testTag("die-"+item.sides),
+                            label={ Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+                                DieGlyph(item,Modifier.size(32.dp))
+                                Text(item.name)
+                            } })
+                    }
+                    repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Stepper("Quantity",quantity,1,20,active) { quantity=it }
+            Stepper("Modifier",modifier,-999,999,active) { modifier=it }
+            Button(onClick={
+                val resolved=roller.roll(RollRequest(die,quantity,modifier))
+                lastSides=resolved.request.die.sides
+                lastModifier=resolved.request.modifier
+                faces=resolved.faces.toIntArray()
+            },enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
+                Text("Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
+            }
+            if(faces.isNotEmpty()) {
+                Surface(color=MaterialTheme.colorScheme.background,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp).semantics { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("${faces.size}D$lastSides result")
+                        Text("Total: ${faces.sum()+lastModifier}",style=MaterialTheme.typography.headlineLarge,color=Gold,modifier=Modifier.testTag("dice-total"))
+                        Text("Faces: "+faces.joinToString(", "),modifier=Modifier.testTag("dice-faces"))
+                        Text("Subtotal: ${faces.sum()} • Modifier: $lastModifier")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stepper(label:String,value:Int,min:Int,max:Int,active:Boolean,onChange:(Int)->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Text(label,Modifier.weight(1f))
+        OutlinedButton(onClick={onChange(value-1)},enabled=active&&value>min,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).semantics { contentDescription="Decrease $label" },contentPadding=PaddingValues(8.dp)) { Text("−") }
+        Text(value.toString(),modifier=Modifier.testTag("value-"+label.lowercase()))
+        OutlinedButton(onClick={onChange(value+1)},enabled=active&&value<max,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).semantics { contentDescription="Increase $label" },contentPadding=PaddingValues(8.dp)) { Text("+") }
+    }
+}
