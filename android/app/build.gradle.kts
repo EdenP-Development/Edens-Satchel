@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 plugins { id("com.android.application"); kotlin("android"); kotlin("plugin.compose") }
 android {
     namespace = "com.playereden.edensatchel"
@@ -31,3 +32,26 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+val diceAudioDir = layout.buildDirectory.dir("generated/diceAudio")
+val diceAudioScript = rootProject.file("../tools/audio/generate_dice_audio.py")
+val generateDiceAudio by tasks.registering(Exec::class) {
+    inputs.file(diceAudioScript)
+    outputs.dir(diceAudioDir)
+    commandLine("python3", diceAudioScript.absolutePath, diceAudioDir.get().asFile.absolutePath + "/raw")
+    doLast {
+        val expected = mapOf(
+            "dice_single.wav" to "5fa543cf941fe30af05b0a7de0dd8e6eea6ec3a518a2d54be2beb67a5245f840",
+            "dice_small.wav" to "ef112d371568a7ba849b1ecb25c783a4c6718b630b446048cebe557f07fdaef8",
+            "dice_large.wav" to "943772ebb05da95a4d872f42d2d0cd51af1683afb11143fc726d930cf910fb3c"
+        )
+        expected.forEach { (name, hash) ->
+            val bytes = diceAudioDir.get().file("raw/" + name).asFile.readBytes()
+            val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(actual == hash) { "Unverified dice audio: " + name }
+        }
+        diceAudioDir.get().file("raw/manifest.json").asFile.delete()
+    }
+}
+android.sourceSets.getByName("main").res.srcDir(diceAudioDir)
+tasks.named("preBuild").configure { dependsOn(generateDiceAudio) }

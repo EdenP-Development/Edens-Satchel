@@ -74,6 +74,10 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
     val feedback = remember(view) { DiceFeedback(view) }
     var sound by rememberSaveable { mutableStateOf(true) }
     var tactile by rememberSaveable { mutableStateOf(true) }
+    DisposableEffect(feedback, active, sound) {
+        if (active && sound) feedback.prepare()
+        onDispose { feedback.release() }
+    }
     val progress = remember { Animatable(1f) }
     var rolling by remember { mutableStateOf(false) }
     var animationTicket by remember { mutableIntStateOf(0) }
@@ -92,8 +96,8 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
     }
     val controlsEnabled = active && !rolling
     val die = Die.entries.first { it.sides == sides }
-    BackHandler(onBack = onBack)
-    OutlinedButton(onClick=onBack,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
+    BackHandler { feedback.release(); onBack() }
+    OutlinedButton(onClick={ feedback.release(); onBack() },modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
     Text("Dice tray",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
     Text("Choose your dice. Make your roll.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)) {
@@ -119,7 +123,7 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
                 lastSides=resolved.request.die.sides
                 lastModifier=resolved.request.modifier
                 faces=resolved.faces.toIntArray()
-                feedback.accepted(sound,tactile)
+                feedback.accepted(sound,tactile,quantity)
                 if (animate) { rolling=true; animationTicket++ }
             },enabled=controlsEnabled,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
                 Text(if (rolling) "Rolling…" else "Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
