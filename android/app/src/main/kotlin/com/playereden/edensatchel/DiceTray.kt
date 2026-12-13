@@ -17,6 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -52,12 +55,26 @@ private fun DieGlyph(die: Die, modifier: Modifier = Modifier) {
             vertices.drop(1).forEach { val p = point(it); lineTo(p.x,p.y) }
             close()
         }
-        drawPath(path, Color(0xFF40543D))
+        drawOval(Color.Black.copy(alpha=.24f), topLeft=Offset(size.width*.14f,size.height*.84f), size=androidx.compose.ui.geometry.Size(size.width*.72f,size.height*.14f))
+        drawPath(path, Brush.linearGradient(listOf(Color(0xFF748263),Color(0xFF40543D),Color(0xFF26362B)), start=Offset.Zero,end=Offset(size.width,size.height)))
         val center = Offset(size.width * .5f,size.height * .5f)
         vertices.forEachIndexed { i,v ->
-            if (i % 2 == 0) drawLine(Gold.copy(alpha=.55f),point(v),center,1.dp.toPx())
+            val a=point(v)
+            val b=point(vertices[(i+1)%vertices.size])
+            val facet=Path().apply { moveTo(center.x,center.y); lineTo(a.x,a.y); lineTo(b.x,b.y); close() }
+            drawPath(facet, if(i%3==0) Color.White.copy(alpha=.10f) else if(i%3==2) Color.Black.copy(alpha=.15f) else Color.Transparent)
+            if(i%2==0) drawLine(Gold.copy(alpha=.40f),a,center,.8.dp.toPx())
         }
         drawPath(path,Gold,style=Stroke(1.5.dp.toPx()))
+    }
+}
+
+@Composable
+private fun SettledDie(die: Die, face: Int, index: Int) {
+    Box(Modifier.size(64.dp).testTag("settled-die-$index"),contentAlignment=Alignment.Center) {
+        DieGlyph(die,Modifier.fillMaxSize())
+        Text(face.toString(),color=Cream,fontWeight=FontWeight.Bold,fontSize=if(face>=100) 16.sp else 20.sp,
+            modifier=Modifier.testTag("settled-face-$index"))
     }
 }
 
@@ -146,6 +163,12 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
                             Text("Rolling dice…")
                         } else {
                         Text("${faces.size}D$lastSides result")
+                        val settledDie=Die.entries.first { it.sides==lastSides }
+                        faces.toList().chunked(3).forEachIndexed { rowIndex, row ->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                                row.forEachIndexed { column, face -> SettledDie(settledDie,face,rowIndex*3+column) }
+                            }
+                        }
                         Text("Total: ${faces.sum()+lastModifier}",style=MaterialTheme.typography.headlineLarge,color=Gold,modifier=Modifier.testTag("dice-total"))
                         Text("Faces: "+faces.joinToString(", "),modifier=Modifier.testTag("dice-faces"))
                         Text("Subtotal: ${faces.sum()} • Modifier: $lastModifier")

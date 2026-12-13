@@ -68,6 +68,21 @@ class DiceTrayTest {
         sound.assertIsOff()
         tactile.assertIsOff()
     }
+    @Test fun settledDiceMatchResolvedValues() {
+        open()
+        clickTag("die-100")
+        compose.onNodeWithContentDescription("Increase Quantity").performScrollTo().performClick()
+        clickTag("roll-dice")
+        val faces=text("dice-faces").substringAfter("Faces: ").split(", ")
+        assertEquals(2,faces.size)
+        faces.forEachIndexed { index,face ->
+            compose.onNodeWithTag("settled-face-$index").assertTextEquals(face)
+        }
+        compose.activityRule.scenario.recreate()
+        faces.forEachIndexed { index,face ->
+            compose.onNodeWithTag("settled-face-$index").assertTextEquals(face)
+        }
+    }
     @Test fun recreationRetainsResolvedFaces() {
         open()
         clickTag("roll-dice")
