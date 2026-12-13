@@ -28,6 +28,8 @@ import java.util.concurrent.Executors
 private object ProgressOwner {
     val worker = Executors.newSingleThreadExecutor()
     private var store: LocalStore<Counter>? = null
+    private var counters: LocalStore<CounterBoard>? = null
+    fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
     private var preferences: LocalStore<Preferences>? = null
     fun prefs(directory: File): LocalStore<Preferences> = preferences ?: LocalStore(
         AtomicRecordBackend(File(directory, "preferences.record")), 1, PreferencesCodec,
@@ -135,22 +137,48 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private var board by mutableStateOf(CounterBoard())
+    private var boardBusy by mutableStateOf(true)
+    private var boardWritable by mutableStateOf(false)
+    private fun loadBoard() {
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.board(directory).read()
+            main.post { if(!isDestroyed) { board=result.value;boardWritable=result.status in setOf(ReadStatus.OK,ReadStatus.EMPTY);boardBusy=false } }
+        }
+    }
+    private fun changeBoard(value: CounterBoard) {
+        if(!active||boardBusy||!boardWritable) return
+        boardBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val store=ProgressOwner.board(directory)
+            val result=store.write(value)
+            val after=store.read()
+            main.post { if(!isDestroyed) { board=after.value;boardWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;boardBusy=false } }
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         load()
         loadPreferences()
+        loadBoard()
         setContent {
             MaterialTheme(colorScheme = SatchelColors) {
                 Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        if (trayOpen) {
+                        var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        if (countersOpen) {
+                            CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
+                        } else if (trayOpen) {
                             DiceTray(active = active, reduceMotion = reduceMotion || prefsBusy || !prefsWritable, onBack = { trayOpen = false })
                         } else {
                         Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                         Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
                         Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
+                        Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
                         HorizontalDivider()
                         Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         if (!busy || writable) Text(stringResource(R.string.count, count))
