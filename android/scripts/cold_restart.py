@@ -19,6 +19,10 @@ def node(text):
             if n.get("text")==text: return n
         time.sleep(.25)
     raise RuntimeError("UI text not found: "+text)
+def tap(text):
+    coords=list(map(int,re.findall(r"\d+",node(text).get("bounds",""))))
+    if len(coords)!=4: raise RuntimeError("Missing button bounds: "+text)
+    shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
 def launch():
     shell("am","start","-W","-n",ACTIVITY)
 def record():
@@ -50,6 +54,31 @@ try:
     node("Count: 1")
     if record()!=before: raise RuntimeError("Record changed on restart")
     print("COLD_RESTART PASS: process stopped, UI count restored, exact record unchanged",flush=True)
+    # Seed a known valid counter record only in the disposable debug fixture.
+    # Native instrumentation independently covers UI creation and actual atomic writes.
+    shell("am","force-stop",PACKAGE)
+    fixture=b"eden-local\n1\n3\n1:19:UUEtSGVhbHRo\n2:125:UUFER29sZA=="
+    subprocess.run(["adb","-s",SERIAL,"shell","run-as",PACKAGE,"sh","-c","'cat > files/table-counters.record'"],input=fixture,check=True,timeout=30)
+    def counter_record():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/table-counters.record")
+    if counter_record()!=fixture: raise RuntimeError("Counter fixture bytes differ")
+    launch()
+    tap("Tabletop counters")
+    node("QA-Health")
+    node("19")
+    node("QADGold")
+    node("125")
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Counter process stop not verified")
+    launch()
+    tap("Tabletop counters")
+    node("QA-Health")
+    node("19")
+    node("QADGold")
+    node("125")
+    if counter_record()!=fixture: raise RuntimeError("Counter bytes changed on restart")
+    print("COUNTER_COLD_RESTART PASS: two fixture values and exact record preserved",flush=True)
 finally:
     # Preserve the primary error even if cleanup fails.
     for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml")]:
