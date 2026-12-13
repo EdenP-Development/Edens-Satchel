@@ -83,6 +83,28 @@ class DiceTrayTest {
             compose.onNodeWithTag("settled-face-$index").assertTextEquals(face)
         }
     }
+    @Test fun historyRecordsOnceAndSurvivesRecreation() {
+        open()
+        clickTag("roll-dice")
+        val first=text("dice-total")
+        clickTag("roll-dice")
+        val second=text("dice-total")
+        clickTag("open-history")
+        assertEquals(second,text("history-total-0"))
+        assertEquals(first,text("history-total-1"))
+        compose.onNodeWithTag("history-entry-2").assertDoesNotExist()
+        compose.activityRule.scenario.recreate()
+        assertEquals(second,text("history-total-0"))
+        compose.onNodeWithTag("history-entry-2").assertDoesNotExist()
+        compose.onNodeWithText("Clear history").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(first,text("history-total-1"))
+        compose.onNodeWithText("Clear history").performScrollTo().performClick()
+        compose.onNodeWithText("Clear",useUnmergedTree=true).performClick()
+        compose.onNodeWithText("No rolls recorded.").assertExists()
+        compose.onNodeWithText("Back to dice").performClick()
+        assertEquals(second,text("dice-total"))
+    }
     @Test fun recreationRetainsResolvedFaces() {
         open()
         clickTag("roll-dice")

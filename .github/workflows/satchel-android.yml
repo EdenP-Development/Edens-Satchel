@@ -30,7 +30,7 @@ jobs:
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - run: gradle --no-daemon :core:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-      - run: python scripts/verify_tests.py core/build/test-results/test 24
+      - run: python scripts/verify_tests.py core/build/test-results/test 28
       - name: Verify exact packaged dice audio
         run: python ../tools/audio/verify_apk_audio.py app/build/outputs/apk/debug/app-debug.apk
   emulator:
@@ -67,5 +67,5 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
           disable-animations: true
           script: |
-            cd android && gradle --no-daemon :app:connectedDebugAndroidTest && python scripts/verify_tests.py app/build/outputs/androidTest-results/connected/debug 15
+            cd android && gradle --no-daemon :app:connectedDebugAndroidTest && python scripts/verify_tests.py app/build/outputs/androidTest-results/connected/debug 16
             cd "$GITHUB_WORKSPACE/android" && adb -s "$ANDROID_SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk && EDEN_DISPOSABLE_CI=1 python scripts/cold_restart.py
