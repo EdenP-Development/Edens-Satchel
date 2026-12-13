@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.playereden.edensatchel.core.*
@@ -69,6 +70,10 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
     var lastSides by rememberSaveable { mutableIntStateOf(20) }
     var lastModifier by rememberSaveable { mutableIntStateOf(0) }
     val roller = remember { DiceRoller() }
+    val view = LocalView.current
+    val feedback = remember(view) { DiceFeedback(view) }
+    var sound by rememberSaveable { mutableStateOf(true) }
+    var tactile by rememberSaveable { mutableStateOf(true) }
     val progress = remember { Animatable(1f) }
     var rolling by remember { mutableStateOf(false) }
     var animationTicket by remember { mutableIntStateOf(0) }
@@ -83,6 +88,7 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
         progress.snapTo(0f)
         progress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
         rolling = false
+        if (active) feedback.settled(tactile)
     }
     val controlsEnabled = active && !rolling
     val die = Die.entries.first { it.sides == sides }
@@ -113,6 +119,7 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
                 lastSides=resolved.request.die.sides
                 lastModifier=resolved.request.modifier
                 faces=resolved.faces.toIntArray()
+                feedback.accepted(sound,tactile)
                 if (animate) { rolling=true; animationTicket++ }
             },enabled=controlsEnabled,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
                 Text(if (rolling) "Rolling…" else "Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
@@ -142,6 +149,15 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text("Roll sound",Modifier.weight(1f))
+                Switch(checked=sound,onCheckedChange={sound=it},enabled=controlsEnabled,modifier=Modifier.semantics { contentDescription="Roll sound" })
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text("Tactile feedback",Modifier.weight(1f))
+                Switch(checked=tactile,onCheckedChange={tactile=it},enabled=controlsEnabled,modifier=Modifier.semantics { contentDescription="Tactile feedback" })
+            }
+
         }
     }
 }

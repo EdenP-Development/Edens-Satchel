@@ -57,6 +57,17 @@ class DiceTrayTest {
             }
         }
     }
+    @Test fun independentFeedbackTogglesDoNotBlockRoll() {
+        open()
+        val sound = compose.onNodeWithContentDescription("Roll sound")
+        val tactile = compose.onNodeWithContentDescription("Tactile feedback")
+        sound.performScrollTo().assertIsOn().performClick().assertIsOff()
+        tactile.performScrollTo().assertIsOn().performClick().assertIsOff()
+        clickTag("roll-dice")
+        assertTrue(text("dice-total").substringAfter("Total: ").toInt() in 1..20)
+        sound.assertIsOff()
+        tactile.assertIsOff()
+    }
     @Test fun recreationRetainsResolvedFaces() {
         open()
         clickTag("roll-dice")
