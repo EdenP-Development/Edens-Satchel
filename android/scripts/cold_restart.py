@@ -79,6 +79,32 @@ try:
     node("125")
     if counter_record()!=fixture: raise RuntimeError("Counter bytes changed on restart")
     print("COUNTER_COLD_RESTART PASS: two fixture values and exact record preserved",flush=True)
+    # Seed exact valid history and preferences after stopping the disposable app.
+    shell("am","force-stop",PACKAGE)
+    fixtures={
+        "roll-history.record":b"eden-local\n1\n20:2:17,8\n6:-1:4",
+        "preferences.record":b"eden-local\n1\ntrue,false,false",
+    }
+    for name,data in fixtures.items():
+        subprocess.run(["adb","-s",SERIAL,"shell","run-as",PACKAGE,"sh","-c","'cat > files/"+name+"'"],input=data,check=True,timeout=30)
+    def check_tools():
+        launch()
+        node("Preferences ready.")
+        tap("Dice tray")
+        tap("Roll history (2)")
+        node("Total: 27")
+        node("Faces: 17, 8")
+        node("Total: 3")
+        node("Faces: 4")
+        for name,data in fixtures.items():
+            if adb("exec-out","run-as",PACKAGE,"cat","files/"+name)!=data:
+                raise RuntimeError("Tool fixture bytes changed: "+name)
+    check_tools()
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Tool process stop not verified")
+    check_tools()
+    print("TOOLS_COLD_RESTART PASS: history UI and exact history/preferences bytes preserved",flush=True)
 finally:
     # Preserve the primary error even if cleanup fails.
     for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml")]:
