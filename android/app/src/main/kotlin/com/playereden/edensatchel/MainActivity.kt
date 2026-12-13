@@ -23,7 +23,7 @@ import com.playereden.edensatchel.core.*
 import java.io.File
 import java.util.concurrent.Executors
 
-// One process-wide owner and serial I/O queue for the demonstration record.
+// One process-wide owner and serial I/O queue for tool records and recovery.
 // Activity recreation does not cancel an already accepted write.
 private object ProgressOwner {
     val worker = Executors.newSingleThreadExecutor()
@@ -37,6 +37,10 @@ private object ProgressOwner {
     fun prefs(directory: File): LocalStore<Preferences> = preferences ?: LocalStore(
         AtomicRecordBackend(File(directory, "preferences.record")), 1, PreferencesCodec,
         { Preferences() }, { true }).also { preferences = it }
+    private var restoreOwner: SatchelRestore? = null
+    fun restore(directory: File): SatchelRestore = restoreOwner ?: SatchelRestore(
+        board(directory), history(directory), prefs(directory),
+        AtomicRecordBackend(File(directory,"restore-journal.record"))).also { restoreOwner=it }
     fun get(directory: File): LocalStore<Counter> {
         return store ?: LocalStore(AtomicRecordBackend(File(directory, "progress.record")),
             1, CounterCodec, { Counter() }, { it.value >= 0 }).also { store = it }
@@ -94,7 +98,7 @@ class MainActivity : ComponentActivity() {
     private fun changeSound(value: Boolean) = changePreferences { it.copy(rollSound=value) }
     private fun changeTactile(value: Boolean) = changePreferences { it.copy(tactile=value) }
     private fun changePreferences(transform: (Preferences)->Preferences) {
-        if (prefsBusy || !prefsWritable || !active) return
+        if (!recoveryReady || prefsBusy || !prefsWritable || !active) return
         prefsBusy = true
         prefsMessage = R.string.saving
         val directory = filesDir
@@ -130,7 +134,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun increment() {
-        if (busy || !writable || !active) return
+        if (!recoveryReady || busy || !writable || !active) return
         busy = true
         message = R.string.saving
         val directory = filesDir
@@ -161,7 +165,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun changeBoard(value: CounterBoard) {
-        if(!active||boardBusy||!boardWritable) return
+        if(!recoveryReady||!active||boardBusy||!boardWritable) return
         boardBusy=true
         val directory=filesDir
         ProgressOwner.worker.execute {
@@ -182,7 +186,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun changeHistory(transform: (List<RollResult>)->List<RollResult>) {
-        if(!active||historyBusy||!historyWritable) return
+        if(!recoveryReady||!active||historyBusy||!historyWritable) return
         historyBusy=true
         val directory=filesDir
         ProgressOwner.worker.execute {
@@ -193,20 +197,45 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
         }
     }
+    private var recoveryBusy by mutableStateOf(true)
+    private var recoveryReady by mutableStateOf(false)
+    private fun recoverAndLoad() {
+        recoveryBusy=true
+        recoveryReady=false
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val status=ProgressOwner.restore(directory).recover()
+            main.post {
+                if(!isDestroyed) {
+                    recoveryReady=status==RestoreStatus.NO_PENDING || status==RestoreStatus.RECOVERED
+                    recoveryBusy=false
+                    if(recoveryReady) {
+                        load()
+                        loadPreferences()
+                        loadBoard()
+                        loadHistory()
+                    }
+                }
+            }
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        load()
-        loadPreferences()
-        loadBoard()
-        loadHistory()
+        recoverAndLoad()
         setContent {
             MaterialTheme(colorScheme = SatchelColors) {
                 Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        if (countersOpen) {
+                        if (!recoveryReady) {
+                            Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
+                            Text(if(recoveryBusy) "Checking saved data…" else "Recovery required. Your existing records are protected.",
+                                modifier=Modifier.testTag("recovery-status").semantics { liveRegion=LiveRegionMode.Polite })
+                            if(!recoveryBusy) Button(onClick=::recoverAndLoad,enabled=active,
+                                modifier=Modifier.heightIn(min=48.dp).testTag("retry-recovery")) { Text("Retry recovery") }
+                        } else if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
                         } else if (trayOpen) {
                             DiceTray(active = active, reduceMotion = reduceMotion || prefsBusy || !prefsWritable,
