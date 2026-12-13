@@ -1,0 +1,44 @@
+name: Dice audio candidate verification
+on:
+  push:
+    paths: ['tools/audio/**', '.github/workflows/dice-audio.yml']
+permissions:
+  contents: read
+jobs:
+  synthesize:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/audio/generate_dice_audio.py "$RUNNER_TEMP/dice-audio"
+      - run: python tools/audio/generate_dice_audio.py "$RUNNER_TEMP/dice-audio-repeat"
+      - name: Verify reproducibility, PCM format and bounds
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, struct, wave
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          a, b = root / "dice-audio", root / "dice-audio-repeat"
+          m = json.loads((a / "manifest.json").read_text())
+          assert set(m) == {"dice_single.wav", "dice_small.wav", "dice_large.wav"}
+          for name, info in m.items():
+              raw = (a / name).read_bytes()
+              assert raw == (b / name).read_bytes()
+              assert hashlib.sha256(raw).hexdigest() == info["sha256"]
+              with wave.open(str(a / name), "rb") as w:
+                  assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 22050)
+                  assert w.getnframes() == info["frames"]
+                  samples = struct.unpack("<" + "h" * w.getnframes(), w.readframes(w.getnframes()))
+                  assert 0 < max(map(abs, samples)) <= 18023
+                  assert 300 <= info["duration_ms"] <= 600
+              print(name, info)
+          assert len({info["sha256"] for info in m.values()}) == 3
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dice-audio-candidates
+          path: ${{ runner.temp }}/dice-audio/
+          retention-days: 7
