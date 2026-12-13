@@ -59,14 +59,31 @@ class DiceTrayTest {
     }
     @Test fun independentFeedbackTogglesDoNotBlockRoll() {
         open()
-        val sound = compose.onNodeWithContentDescription("Roll sound")
-        val tactile = compose.onNodeWithContentDescription("Tactile feedback")
-        sound.performScrollTo().assertIsOn().performClick().assertIsOff()
-        tactile.performScrollTo().assertIsOn().performClick().assertIsOff()
-        clickTag("roll-dice")
-        assertTrue(text("dice-total").substringAfter("Total: ").toInt() in 1..20)
-        sound.assertIsOff()
-        tactile.assertIsOff()
+        val sound=compose.onNodeWithContentDescription("Roll sound")
+        val tactile=compose.onNodeWithContentDescription("Tactile feedback")
+        fun ready() {
+            compose.waitUntil(10000) { runCatching { sound.assertIsEnabled(); tactile.assertIsEnabled(); true }.getOrDefault(false) }
+        }
+        fun isOn(node: SemanticsNodeInteraction)=node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ToggleableState]==androidx.compose.ui.state.ToggleableState.On
+        ready()
+        val oldSound=isOn(sound)
+        val oldTactile=isOn(tactile)
+        try {
+            if(oldSound) { sound.performScrollTo().performClick(); ready() }
+            if(oldTactile) { tactile.performScrollTo().performClick(); ready() }
+            sound.assertIsOff()
+            tactile.assertIsOff()
+            clickTag("roll-dice")
+            assertTrue(text("dice-total").substringAfter("Total: ").toInt() in 1..20)
+            compose.activityRule.scenario.recreate()
+            ready()
+            sound.assertIsOff()
+            tactile.assertIsOff()
+        } finally {
+            ready()
+            if(isOn(sound)!=oldSound) { sound.performScrollTo().performClick(); ready() }
+            if(isOn(tactile)!=oldTactile) { tactile.performScrollTo().performClick(); ready() }
+        }
     }
     @Test fun settledDiceMatchResolvedValues() {
         open()

@@ -79,7 +79,8 @@ private fun SettledDie(die: Die, face: Int, index: Int) {
 }
 
 @Composable
-internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit) {
+internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, tactile: Boolean,
+    preferencesReady: Boolean, onSound: (Boolean)->Unit, onTactile: (Boolean)->Unit, onBack: () -> Unit) {
     var sides by rememberSaveable { mutableIntStateOf(20) }
     var quantity by rememberSaveable { mutableIntStateOf(1) }
     var modifier by rememberSaveable { mutableIntStateOf(0) }
@@ -93,8 +94,6 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
     val roller = remember { DiceRoller() }
     val view = LocalView.current
     val feedback = remember(view) { DiceFeedback(view) }
-    var sound by rememberSaveable { mutableStateOf(true) }
-    var tactile by rememberSaveable { mutableStateOf(true) }
     DisposableEffect(feedback, active, sound) {
         if (active && sound) feedback.prepare()
         onDispose { feedback.release() }
@@ -203,13 +202,14 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit
                     }
                 }
             }
+            if (!preferencesReady) Text("Feedback settings loading or unavailable.")
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("Roll sound",Modifier.weight(1f))
-                Switch(checked=sound,onCheckedChange={sound=it},enabled=controlsEnabled,modifier=Modifier.semantics { contentDescription="Roll sound" })
+                Switch(checked=sound,onCheckedChange=onSound,enabled=controlsEnabled&&preferencesReady,modifier=Modifier.semantics { contentDescription="Roll sound" })
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("Tactile feedback",Modifier.weight(1f))
-                Switch(checked=tactile,onCheckedChange={tactile=it},enabled=controlsEnabled,modifier=Modifier.semantics { contentDescription="Tactile feedback" })
+                Switch(checked=tactile,onCheckedChange=onTactile,enabled=controlsEnabled&&preferencesReady,modifier=Modifier.semantics { contentDescription="Tactile feedback" })
             }
 
         }

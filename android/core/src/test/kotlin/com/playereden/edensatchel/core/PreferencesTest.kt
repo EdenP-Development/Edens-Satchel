@@ -8,6 +8,16 @@ class PreferencesTest {
             assertEquals(value, PreferencesCodec.decode(PreferencesCodec.encode(value)))
         }
     }
+    @Test fun feedbackPreferencesAndLegacyCompatibility() {
+        for (motion in listOf(false,true)) for (sound in listOf(false,true)) for (tactile in listOf(false,true)) {
+            val p=Preferences(motion,sound,tactile)
+            assertEquals(p,PreferencesCodec.decode(PreferencesCodec.encode(p)))
+        }
+        assertEquals(Preferences(true,true,true),PreferencesCodec.decode("true"))
+        assertEquals(Preferences(false,true,true),PreferencesCodec.decode("false"))
+        assertTrue(runCatching { PreferencesCodec.decode("true,false") }.isFailure)
+        assertTrue(runCatching { PreferencesCodec.decode("true,false,maybe") }.isFailure)
+    }
     @Test fun strictDecode() {
         for (value in listOf("", "TRUE", " true", "1", "false\n")) {
             try { PreferencesCodec.decode(value); fail("Accepted invalid preference") }

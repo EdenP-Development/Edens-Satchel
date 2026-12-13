@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
     internal fun foregroundLease(): Long? = foreground.current()
     internal fun acceptsForegroundLease(lease: Long): Boolean = foreground.accepts(lease)
     private var reduceMotion by mutableStateOf(false)
+    private var rollSound by mutableStateOf(true)
+    private var tactile by mutableStateOf(true)
     private var prefsBusy by mutableStateOf(true)
     private var prefsWritable by mutableStateOf(false)
     private var prefsMessage by mutableIntStateOf(R.string.prefs_loading)
@@ -76,6 +78,8 @@ class MainActivity : ComponentActivity() {
             main.post {
                 if (!isDestroyed) {
                     reduceMotion = result.value.reduceMotion
+                    rollSound = result.value.rollSound
+                    tactile = result.value.tactile
                     prefsWritable = result.status in setOf(ReadStatus.OK, ReadStatus.EMPTY)
                     prefsBusy = false
                     prefsMessage = if (prefsWritable) R.string.prefs_ready else R.string.prefs_blocked
@@ -83,18 +87,24 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    private fun changeMotion(value: Boolean) {
+    private fun changeMotion(value: Boolean) = changePreferences { it.copy(reduceMotion=value) }
+    private fun changeSound(value: Boolean) = changePreferences { it.copy(rollSound=value) }
+    private fun changeTactile(value: Boolean) = changePreferences { it.copy(tactile=value) }
+    private fun changePreferences(transform: (Preferences)->Preferences) {
         if (prefsBusy || !prefsWritable || !active) return
         prefsBusy = true
         prefsMessage = R.string.saving
         val directory = filesDir
         ProgressOwner.worker.execute {
             val store = ProgressOwner.prefs(directory)
-            val result = store.write(Preferences(value))
+            val before=store.read()
+            val result=if(before.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)) store.write(transform(before.value)) else WriteStatus.BLOCKED
             val after = store.read()
             main.post {
                 if (!isDestroyed) {
                     reduceMotion = after.value.reduceMotion
+                    rollSound = after.value.rollSound
+                    tactile = after.value.tactile
                     prefsWritable = result == WriteStatus.OK && after.status == ReadStatus.OK
                     prefsBusy = false
                     prefsMessage = if (prefsWritable) R.string.prefs_saved else R.string.prefs_blocked
@@ -173,7 +183,10 @@ class MainActivity : ComponentActivity() {
                         if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
                         } else if (trayOpen) {
-                            DiceTray(active = active, reduceMotion = reduceMotion || prefsBusy || !prefsWritable, onBack = { trayOpen = false })
+                            DiceTray(active = active, reduceMotion = reduceMotion || prefsBusy || !prefsWritable,
+                                sound = rollSound && prefsWritable && !prefsBusy, tactile = tactile && prefsWritable && !prefsBusy,
+                                preferencesReady = prefsWritable && !prefsBusy, onSound = ::changeSound, onTactile = ::changeTactile,
+                                onBack = { trayOpen = false })
                         } else {
                         Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                         Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
