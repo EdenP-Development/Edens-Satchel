@@ -80,17 +80,16 @@ private fun SettledDie(die: Die, face: Int, index: Int) {
 
 @Composable
 internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, tactile: Boolean,
-    preferencesReady: Boolean, onSound: (Boolean)->Unit, onTactile: (Boolean)->Unit, onBack: () -> Unit) {
+    preferencesReady: Boolean, onSound: (Boolean)->Unit, onTactile: (Boolean)->Unit, history: List<RollResult>, historyBusy: Boolean, historyWritable: Boolean,
+    onRecord: (RollResult)->Unit, onClearHistory: ()->Unit, onBack: () -> Unit) {
     var sides by rememberSaveable { mutableIntStateOf(20) }
     var quantity by rememberSaveable { mutableIntStateOf(1) }
     var modifier by rememberSaveable { mutableIntStateOf(0) }
     var faces by rememberSaveable { mutableStateOf(intArrayOf()) }
     var lastSides by rememberSaveable { mutableIntStateOf(20) }
     var lastModifier by rememberSaveable { mutableIntStateOf(0) }
-    var historyRecord by rememberSaveable { mutableStateOf("") }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    val history = remember(historyRecord) { RollHistory.decode(historyRecord) }
     val roller = remember { DiceRoller() }
     val view = LocalView.current
     val feedback = remember(view) { DiceFeedback(view) }
@@ -120,8 +119,9 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, ta
     if (showHistory) {
         OutlinedButton(onClick={showHistory=false},modifier=Modifier.heightIn(min=48.dp)) { Text("Back to dice") }
         Text("Roll history",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
-        Text("Recent rolls in this tray session. Newest first.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if (history.isEmpty()) Text("No rolls recorded.")
+        Text("Recent rolls saved on this device. Newest first.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(historyBusy) Text("Saving or loading history…") else if(!historyWritable) Text("History unavailable. Existing records protected.")
+        if (history.isEmpty() && !historyBusy && historyWritable) Text("No rolls recorded.")
         history.forEachIndexed { index, item ->
             Card(Modifier.fillMaxWidth().testTag("history-entry-$index")) {
                 Column(Modifier.padding(12.dp)) {
@@ -131,10 +131,10 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, ta
                 }
             }
         }
-        if (history.isNotEmpty()) OutlinedButton(onClick={confirmClear=true},modifier=Modifier.heightIn(min=48.dp)) { Text("Clear history") }
+        if (history.isNotEmpty()) OutlinedButton(onClick={confirmClear=true},enabled=active&&historyWritable&&!historyBusy,modifier=Modifier.heightIn(min=48.dp)) { Text("Clear history") }
         if (confirmClear) AlertDialog(onDismissRequest={confirmClear=false},
             title={Text("Clear roll history?")},text={Text("This removes the recent roll list, not the current result.")},
-            confirmButton={TextButton(onClick={historyRecord="";confirmClear=false}) { Text("Clear") }},
+            confirmButton={TextButton(enabled=active&&historyWritable&&!historyBusy,onClick={onClearHistory();confirmClear=false}) { Text("Clear") }},
             dismissButton={TextButton(onClick={confirmClear=false}) { Text("Cancel") }})
         return
     }
@@ -142,6 +142,7 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, ta
     Text("Dice tray",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
     Text("Choose your dice. Make your roll.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedButton(onClick={showHistory=true},enabled=controlsEnabled,modifier=Modifier.heightIn(min=48.dp).testTag("open-history")) { Text("Roll history (${history.size})") }
+    if(historyBusy) Text("Saving or loading history…") else if(!historyWritable) Text("Rolls available, but history cannot be saved.")
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)) {
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Die.entries.toList().chunked(3).forEach { row ->
@@ -160,15 +161,15 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, ta
             Stepper("Quantity",quantity,1,20,controlsEnabled) { quantity=it }
             Stepper("Modifier",modifier,-999,999,controlsEnabled) { modifier=it }
             Button(onClick={
-                if (!active || rolling) return@Button
+                if (!active || rolling || historyBusy) return@Button
                 val resolved=roller.roll(RollRequest(die,quantity,modifier))
                 lastSides=resolved.request.die.sides
                 lastModifier=resolved.request.modifier
                 faces=resolved.faces.toIntArray()
-                historyRecord=RollHistory.encode(RollHistory.append(history, resolved))
+                onRecord(resolved)
                 feedback.accepted(sound,tactile,quantity)
                 if (animate) { rolling=true; animationTicket++ }
-            },enabled=controlsEnabled,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
+            },enabled=controlsEnabled&&!historyBusy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
                 Text(if (rolling) "Rolling…" else "Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
             }
             if(faces.isNotEmpty()) {

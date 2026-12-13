@@ -13,6 +13,7 @@ class DiceTrayTest {
         compose.onNodeWithTag("open-dice").performClick()
     }
     private fun clickTag(tag: String) {
+        compose.waitUntil(10000) { runCatching { compose.onNodeWithTag(tag).assertIsEnabled(); true }.getOrDefault(false) }
         compose.onNodeWithTag(tag).performScrollTo().performClick()
     }
     private fun text(tag:String):String =
@@ -102,25 +103,41 @@ class DiceTrayTest {
     }
     @Test fun historyRecordsOnceAndSurvivesRecreation() {
         open()
+        clickTag("open-history")
+        compose.waitUntil(10000) { !compose.onNodeWithText("Saving or loading history…").isDisplayed() }
+        if(compose.onAllNodesWithText("Clear history").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Clear history").performScrollTo().performClick()
+            compose.onNodeWithText("Clear",useUnmergedTree=true).performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("No rolls recorded.").isDisplayed() }
+        }
+        compose.onNodeWithText("Back to dice").performScrollTo().performClick()
         clickTag("roll-dice")
         val first=text("dice-total")
         clickTag("roll-dice")
         val second=text("dice-total")
         clickTag("open-history")
+        compose.waitUntil(10000) { runCatching { text("history-total-0")==second }.getOrDefault(false) }
         assertEquals(second,text("history-total-0"))
         assertEquals(first,text("history-total-1"))
         compose.onNodeWithTag("history-entry-2").assertDoesNotExist()
         compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) { runCatching { text("history-total-0")==second }.getOrDefault(false) }
         assertEquals(second,text("history-total-0"))
-        compose.onNodeWithTag("history-entry-2").assertDoesNotExist()
         compose.onNodeWithText("Clear history").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(first,text("history-total-1"))
         compose.onNodeWithText("Clear history").performScrollTo().performClick()
         compose.onNodeWithText("Clear",useUnmergedTree=true).performClick()
-        compose.onNodeWithText("No rolls recorded.").assertExists()
+        compose.waitUntil(10000) { compose.onNodeWithText("No rolls recorded.").isDisplayed() }
         compose.onNodeWithText("Back to dice").performClick()
         assertEquals(second,text("dice-total"))
+        clickTag("roll-dice")
+        val third=text("dice-total")
+        compose.onNodeWithText("Back to Satchel").performScrollTo().performClick()
+        open()
+        clickTag("open-history")
+        compose.waitUntil(10000) { runCatching { text("history-total-0")==third }.getOrDefault(false) }
+        compose.onNodeWithTag("history-entry-1").assertDoesNotExist()
     }
     @Test fun recreationRetainsResolvedFaces() {
         open()

@@ -27,3 +27,8 @@ object RollHistory {
         }
     }
 }
+
+object RollHistoryCodec : ValueCodec<List<RollResult>> {
+    override fun encode(value: List<RollResult>) = RollHistory.encode(value)
+    override fun decode(text: String) = RollHistory.decode(text)
+}

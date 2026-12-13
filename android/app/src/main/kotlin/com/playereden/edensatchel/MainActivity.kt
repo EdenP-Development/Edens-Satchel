@@ -30,6 +30,9 @@ private object ProgressOwner {
     private var store: LocalStore<Counter>? = null
     private var counters: LocalStore<CounterBoard>? = null
     fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
+    private var history: LocalStore<List<RollResult>>? = null
+    fun history(directory: File): LocalStore<List<RollResult>> = history ?: LocalStore(
+        AtomicRecordBackend(File(directory,"roll-history.record")),1,RollHistoryCodec,{emptyList()},{it.size<=RollHistory.LIMIT},8192).also { history=it }
     private var preferences: LocalStore<Preferences>? = null
     fun prefs(directory: File): LocalStore<Preferences> = preferences ?: LocalStore(
         AtomicRecordBackend(File(directory, "preferences.record")), 1, PreferencesCodec,
@@ -168,12 +171,35 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { board=after.value;boardWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;boardBusy=false } }
         }
     }
+    private var history by mutableStateOf<List<RollResult>>(emptyList())
+    private var historyBusy by mutableStateOf(true)
+    private var historyWritable by mutableStateOf(false)
+    private fun loadHistory() {
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.history(directory).read()
+            main.post { if(!isDestroyed) { history=result.value;historyWritable=result.status in setOf(ReadStatus.OK,ReadStatus.EMPTY);historyBusy=false } }
+        }
+    }
+    private fun changeHistory(transform: (List<RollResult>)->List<RollResult>) {
+        if(!active||historyBusy||!historyWritable) return
+        historyBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val store=ProgressOwner.history(directory)
+            val before=store.read()
+            val result=if(before.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)) store.write(transform(before.value)) else WriteStatus.BLOCKED
+            val after=store.read()
+            main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         load()
         loadPreferences()
         loadBoard()
+        loadHistory()
         setContent {
             MaterialTheme(colorScheme = SatchelColors) {
                 Scaffold { padding ->
@@ -186,6 +212,9 @@ class MainActivity : ComponentActivity() {
                             DiceTray(active = active, reduceMotion = reduceMotion || prefsBusy || !prefsWritable,
                                 sound = rollSound && prefsWritable && !prefsBusy, tactile = tactile && prefsWritable && !prefsBusy,
                                 preferencesReady = prefsWritable && !prefsBusy, onSound = ::changeSound, onTactile = ::changeTactile,
+                                history=history, historyBusy=historyBusy, historyWritable=historyWritable,
+                                onRecord={ result -> changeHistory { RollHistory.append(it,result) } },
+                                onClearHistory={ changeHistory { emptyList() } },
                                 onBack = { trayOpen = false })
                         } else {
                         Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
