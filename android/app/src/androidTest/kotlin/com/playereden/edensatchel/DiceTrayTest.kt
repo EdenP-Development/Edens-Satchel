@@ -36,6 +36,27 @@ class DiceTrayTest {
         assertTrue(faces.all { it in 1..100 })
         assertEquals(faces.sum()-1,text("dice-total").substringAfter("Total: ").toInt())
     }
+    @Test fun reducedMotionRollIsImmediate() {
+        compose.waitUntil(10000) { compose.onNodeWithText("Preferences ready.").isDisplayed() }
+        val toggle=compose.onNodeWithContentDescription("Reduce motion")
+        val initiallyOn=toggle.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ToggleableState] == androidx.compose.ui.state.ToggleableState.On
+        if(!initiallyOn) {
+            toggle.performScrollTo().performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("Preferences saved.").isDisplayed() }
+        }
+        try {
+            open()
+            clickTag("roll-dice")
+            assertTrue(text("dice-total").substringAfter("Total: ").toInt() in 1..20)
+            compose.onNodeWithText("Rolling dice…").assertDoesNotExist()
+        } finally {
+            if(!initiallyOn) {
+                compose.onNodeWithText("Back to Satchel").performScrollTo().performClick()
+                toggle.performScrollTo().performClick()
+                compose.waitUntil(10000) { compose.onNodeWithText("Preferences saved.").isDisplayed() }
+            }
+        }
+    }
     @Test fun recreationRetainsResolvedFaces() {
         open()
         clickTag("roll-dice")

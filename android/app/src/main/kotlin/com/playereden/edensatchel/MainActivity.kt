@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         if (trayOpen) {
-                            DiceTray(active = active, onBack = { trayOpen = false })
+                            DiceTray(active = active, reduceMotion = reduceMotion || prefsBusy || !prefsWritable, onBack = { trayOpen = false })
                         } else {
                         Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                         Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)

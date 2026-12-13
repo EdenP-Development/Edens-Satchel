@@ -1,6 +1,12 @@
 package com.playereden.edensatchel
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
+import android.animation.ValueAnimator
+import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -55,7 +61,7 @@ private fun DieGlyph(die: Die, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun DiceTray(active: Boolean, onBack: () -> Unit) {
+internal fun DiceTray(active: Boolean, reduceMotion: Boolean, onBack: () -> Unit) {
     var sides by rememberSaveable { mutableIntStateOf(20) }
     var quantity by rememberSaveable { mutableIntStateOf(1) }
     var modifier by rememberSaveable { mutableIntStateOf(0) }
@@ -63,6 +69,22 @@ internal fun DiceTray(active: Boolean, onBack: () -> Unit) {
     var lastSides by rememberSaveable { mutableIntStateOf(20) }
     var lastModifier by rememberSaveable { mutableIntStateOf(0) }
     val roller = remember { DiceRoller() }
+    val progress = remember { Animatable(1f) }
+    var rolling by remember { mutableStateOf(false) }
+    var animationTicket by remember { mutableIntStateOf(0) }
+    val animate = !reduceMotion && ValueAnimator.areAnimatorsEnabled()
+    LaunchedEffect(animationTicket, active, animate) {
+        if (!rolling) return@LaunchedEffect
+        if (!active || !animate) {
+            rolling = false
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        rolling = false
+    }
+    val controlsEnabled = active && !rolling
     val die = Die.entries.first { it.sides == sides }
     BackHandler(onBack = onBack)
     OutlinedButton(onClick=onBack,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
@@ -73,7 +95,7 @@ internal fun DiceTray(active: Boolean, onBack: () -> Unit) {
             Die.entries.toList().chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
-                        FilterChip(selected=die==item,onClick={sides=item.sides},enabled=active,
+                        FilterChip(selected=die==item,onClick={sides=item.sides},enabled=controlsEnabled,
                             modifier=Modifier.weight(1f).heightIn(min=60.dp).testTag("die-"+item.sides),
                             label={ Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                                 DieGlyph(item,Modifier.size(32.dp))
@@ -83,23 +105,40 @@ internal fun DiceTray(active: Boolean, onBack: () -> Unit) {
                     repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Stepper("Quantity",quantity,1,20,active) { quantity=it }
-            Stepper("Modifier",modifier,-999,999,active) { modifier=it }
+            Stepper("Quantity",quantity,1,20,controlsEnabled) { quantity=it }
+            Stepper("Modifier",modifier,-999,999,controlsEnabled) { modifier=it }
             Button(onClick={
+                if (!active || rolling) return@Button
                 val resolved=roller.roll(RollRequest(die,quantity,modifier))
                 lastSides=resolved.request.die.sides
                 lastModifier=resolved.request.modifier
                 faces=resolved.faces.toIntArray()
-            },enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
-                Text("Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
+                if (animate) { rolling=true; animationTicket++ }
+            },enabled=controlsEnabled,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("roll-dice")) {
+                Text(if (rolling) "Rolling…" else "Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
             }
             if(faces.isNotEmpty()) {
                 Surface(color=MaterialTheme.colorScheme.background,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp).semantics { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        if (rolling) {
+                            val p = progress.value
+                            Row(Modifier.fillMaxWidth().height(92.dp), horizontalArrangement=Arrangement.Center, verticalAlignment=Alignment.CenterVertically) {
+                                repeat(minOf(faces.size,3)) { index ->
+                                    DieGlyph(Die.entries.first { it.sides==lastSides }, Modifier.size(64.dp).graphicsLayer {
+                                        rotationZ = (if(index%2==0) 1 else -1) * (1f-p)*360f
+                                        translationY = -sin(p * Math.PI).toFloat()*18.dp.toPx()
+                                        scaleX = .85f + .15f*p
+                                        scaleY = scaleX
+                                    })
+                                }
+                            }
+                            Text("Rolling dice…")
+                        } else {
                         Text("${faces.size}D$lastSides result")
                         Text("Total: ${faces.sum()+lastModifier}",style=MaterialTheme.typography.headlineLarge,color=Gold,modifier=Modifier.testTag("dice-total"))
                         Text("Faces: "+faces.joinToString(", "),modifier=Modifier.testTag("dice-faces"))
                         Text("Subtotal: ${faces.sum()} • Modifier: $lastModifier")
+                        }
                     }
                 }
             }
