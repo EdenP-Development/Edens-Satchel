@@ -1,9 +1,9 @@
 name: Satchel Android foundation
 on:
   push:
-    paths: ['android/**', '.github/workflows/satchel-android.yml']
+    paths: ['android/**', 'authoring/**', 'examples/adventures/**', 'docs/ADVENTURE_EXCHANGE_V1.md', '.github/workflows/satchel-android.yml']
   pull_request:
-    paths: ['android/**', '.github/workflows/satchel-android.yml']
+    paths: ['android/**', 'authoring/**', 'examples/adventures/**', 'docs/ADVENTURE_EXCHANGE_V1.md', '.github/workflows/satchel-android.yml']
 permissions:
   contents: read
 jobs:
@@ -34,6 +34,8 @@ jobs:
       - run: python scripts/verify_tests.py app/build/test-results/testDebugUnitTest 8
       - name: Verify exact packaged dice audio
         run: python ../tools/audio/verify_apk_audio.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify exact packaged authoring resources
+        run: python scripts/verify_authoring_assets.py app/build/outputs/apk/debug/app-debug.apk
   emulator:
     needs: build
     runs-on: ubuntu-24.04
@@ -68,5 +70,5 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
           disable-animations: true
           script: |
-            cd android && gradle --no-daemon :app:connectedDebugAndroidTest && python scripts/verify_tests.py app/build/outputs/androidTest-results/connected/debug 19
+            cd android && gradle --no-daemon :app:connectedDebugAndroidTest && python scripts/verify_tests.py app/build/outputs/androidTest-results/connected/debug 20
             cd "$GITHUB_WORKSPACE/android" && adb -s "$ANDROID_SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk && EDEN_DISPOSABLE_CI=1 python scripts/cold_restart.py
