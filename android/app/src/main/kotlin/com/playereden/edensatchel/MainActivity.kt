@@ -546,6 +546,7 @@ class MainActivity : ComponentActivity() {
                         var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        var authoringOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
                             Text(if(recoveryBusy) (if(backupBusy) "Restoring backup…" else "Checking saved data…") else "Recovery required. Your existing records are protected.",
@@ -595,6 +596,9 @@ class MainActivity : ComponentActivity() {
                                 confirmButton={TextButton(onClick=::applyImport,enabled=active&&!backupBusy,modifier=Modifier.testTag("confirm-restore")) { Text("Replace data") }},
                                 dismissButton={TextButton(onClick={confirmRestore=false}) { Text("Cancel") }})
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+                        } else if (adventureOpen && authoringOpen) {
+                            BackHandler { authoringOpen=false }
+                            AuthoringScreen(onBack={authoringOpen=false})
                         } else if (adventureOpen) {
                             BackHandler { if(!adventureBusy) { if(importPreview!=null) cancelAdventurePreview() else if(adventureLocation!=null) loadAdventure(null) else adventureOpen=false } }
                             if(adventureLocation==null) {
@@ -603,6 +607,7 @@ class MainActivity : ComponentActivity() {
                                 if(!registryReadable&&!adventureBusy) Text("Imported adventure registry unavailable. Existing records protected. Reload journeys to retry.")
                                 if(importPreview==null) OutlinedButton(onClick=::chooseAdventureImport,
                                     enabled=active&&!adventureBusy&&registryReadable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("import-adventure")) { Text("Import adventure") }
+                                if(importPreview==null) OutlinedButton(onClick={authoringOpen=true},enabled=!adventureBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-authoring-kit")) { Text("Adventure authoring kit") }
                                 if(importNotice.isNotEmpty()) Text(importNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                                 importWarnings.forEach { Text(it.code+" "+it.path) }
                                 importPreview?.let { preview ->

@@ -55,3 +55,17 @@ val generateDiceAudio by tasks.registering(Exec::class) {
 }
 android.sourceSets.getByName("main").res.srcDir(diceAudioDir)
 tasks.named("preBuild").configure { dependsOn(generateDiceAudio) }
+
+ // Package exact repository authoring resources; no duplicated source documents.
+val authoringAssets = layout.buildDirectory.dir("generated/authoringAssets")
+val prepareAuthoringAssets by tasks.registering(Sync::class) {
+    into(authoringAssets)
+    from(rootProject.file("../authoring")) { into("authoring"); include("README.md","GENERATE.md","REPAIR.md","adventure-v1.schema.json") }
+    from(rootProject.file("../docs/ADVENTURE_EXCHANGE_V1.md")) { into("docs") }
+    from(rootProject.file("../examples/adventures")) { into("examples/adventures"); include("lost-coin.json","bridge-bell.json") }
+    doLast {
+        check(authoringAssets.get().asFile.walkTopDown().count { it.isFile } == 7)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(authoringAssets)
+tasks.named("preBuild").configure { dependsOn(prepareAuthoringAssets) }
