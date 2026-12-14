@@ -38,7 +38,7 @@ private object ProgressOwner {
         File(directory,"creative-images")).also { imageStore=it }
     private var creative: LocalStore<CreativeCollection>? = null
     fun creative(directory:File):LocalStore<CreativeCollection> = creative ?: LocalStore(
-        AtomicRecordBackend(File(directory,"creative.record")),1,CreativeCollectionCodec,{CreativeCollection()},{true},524288).also { creative=it }
+        AtomicRecordBackend(File(directory,"creative.record")),1,CreativeCollectionCodec,{CreativeCollection()},{true},1048576).also { creative=it }
     private var encounter: LocalStore<Encounter>? = null
     fun encounter(directory:File):LocalStore<Encounter> = encounter ?: LocalStore(
         AtomicRecordBackend(File(directory,"encounter.record")),1,EncounterCodec,{Encounter()},{true}).also { encounter=it }

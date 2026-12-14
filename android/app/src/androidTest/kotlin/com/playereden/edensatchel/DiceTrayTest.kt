@@ -9,8 +9,8 @@ import org.junit.Assert.*
 class DiceTrayTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private fun open() {
-        compose.waitUntil(10000) { compose.onNodeWithTag("open-dice").isDisplayed() }
-        compose.onNodeWithTag("open-dice").performClick()
+        compose.waitUntil(10000) { runCatching { compose.onNodeWithTag("open-dice").assertExists(); true }.getOrDefault(false) }
+        compose.onNodeWithTag("open-dice").performScrollTo().performClick()
     }
     private fun clickTag(tag: String) {
         compose.waitUntil(10000) { runCatching { compose.onNodeWithTag(tag).assertIsEnabled(); true }.getOrDefault(false) }
@@ -38,12 +38,15 @@ class DiceTrayTest {
         assertEquals(faces.sum()-1,text("dice-total").substringAfter("Total: ").toInt())
     }
     @Test fun reducedMotionRollIsImmediate() {
-        compose.waitUntil(10000) { compose.onNodeWithText("Preferences ready.").isDisplayed() }
+        compose.waitUntil(10000) { runCatching { compose.onNodeWithText("Preferences ready.").assertExists(); true }.getOrDefault(false) }
+        compose.onNodeWithText("Preferences ready.").performScrollTo().assertIsDisplayed()
         val toggle=compose.onNodeWithContentDescription("Reduce motion")
+        toggle.performScrollTo()
         val initiallyOn=toggle.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ToggleableState] == androidx.compose.ui.state.ToggleableState.On
         if(!initiallyOn) {
             toggle.performScrollTo().performClick()
-            compose.waitUntil(10000) { compose.onNodeWithText("Preferences saved.").isDisplayed() }
+            compose.waitUntil(10000) { runCatching { compose.onNodeWithText("Preferences saved.").assertExists(); true }.getOrDefault(false) }
+            compose.onNodeWithText("Preferences saved.").performScrollTo().assertIsDisplayed()
         }
         try {
             open()
@@ -54,7 +57,8 @@ class DiceTrayTest {
             if(!initiallyOn) {
                 compose.onNodeWithText("Back to Satchel").performScrollTo().performClick()
                 toggle.performScrollTo().performClick()
-                compose.waitUntil(10000) { compose.onNodeWithText("Preferences saved.").isDisplayed() }
+                compose.waitUntil(10000) { runCatching { compose.onNodeWithText("Preferences saved.").assertExists(); true }.getOrDefault(false) }
+            compose.onNodeWithText("Preferences saved.").performScrollTo().assertIsDisplayed()
             }
         }
     }

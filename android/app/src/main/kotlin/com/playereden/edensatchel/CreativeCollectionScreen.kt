@@ -47,7 +47,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         }
     }
     fun candidate(id:Long):CreativeAsset?=runCatching {
-        CreativeAsset(id,name.trim(),CreativeKind.valueOf(kindName),notes,imageDigest?.let(::CreativeImageRef))
+        CreativeAsset(id,name.trim(),CreativeKind.valueOf(kindName),notes,imageDigest?.let(::CreativeImageRef),collection.entries.firstOrNull { it.id==id }?.properties.orEmpty())
     }.getOrNull()
     LaunchedEffect(busy,collection,pendingId,writable) {
         val id=pendingId
@@ -95,7 +95,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         Text("Images are copied locally. Save creation to attach; unused copies are retained for now.")
         val asset=candidate(selected?:collection.nextId)
         val updated=asset?.let { runCatching {
-            if(selected==null) collection.add(it.name,it.kind,it.notes,it.image) else collection.update(it)
+            if(selected==null) collection.add(it.name,it.kind,it.notes,it.image,it.properties) else collection.update(it)
         }.getOrNull() }
         if(updated==null) Text("Enter a valid creation name.")
         Button(onClick={if(updated!=null&&asset!=null) { pendingId=asset.id;onChange(updated) }},
@@ -114,7 +114,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text(asset.name,style=MaterialTheme.typography.titleLarge)
                         if(asset.notes.isNotEmpty()) Text(asset.notes)
-                        if(asset.image==null) Text("No image attached") else CreativeThumbnail(asset.image,onThumbnail)
+                        asset.image?.let { CreativeThumbnail(it,onThumbnail) } ?: Text("No image attached")
                         OutlinedButton(onClick={start(asset)},enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("edit-creation-"+asset.id)) { Text("Edit creation") }
                         TextButton(onClick={removeId=asset.id},enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("remove-creation-"+asset.id)) { Text("Remove creation") }
                     }

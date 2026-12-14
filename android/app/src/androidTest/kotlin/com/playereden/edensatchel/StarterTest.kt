@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -37,17 +38,18 @@ class StarterTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     @get:Rule val rules = RuleChain.outerRule(clean).around(compose)
     private fun waitText(text: String) {
-        compose.waitUntil(10000) { compose.onNodeWithText(text).isDisplayed() }
+        compose.waitUntil(10000) { runCatching { compose.onNodeWithText(text).assertExists(); true }.getOrDefault(false) }
+        compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     }
     @Test fun counterInteractionAndRecreation() {
         waitText("Progress ready.")
-        compose.onNodeWithText("Count: 0").assertIsDisplayed()
-        compose.onNodeWithText("Add one").assertIsEnabled().performClick()
+        compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add one").performScrollTo().assertIsEnabled().performClick()
         waitText("Saved locally.")
-        compose.onNodeWithText("Count: 1").assertIsDisplayed()
+        compose.onNodeWithText("Count: 1").performScrollTo().assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         waitText("Progress ready.")
-        compose.onNodeWithText("Count: 1").assertIsDisplayed()
+        compose.onNodeWithText("Count: 1").performScrollTo().assertIsDisplayed()
     }
     @Test fun malformedRecordBlocksUiWrites() {
         waitText("Progress ready.")
@@ -62,14 +64,14 @@ class StarterTest {
         waitText("Progress ready.")
         waitText("Preferences ready.")
         val toggle = compose.onNodeWithContentDescription("Reduce motion")
-        toggle.assertIsOff().performClick()
+        toggle.performScrollTo().assertIsOff().performClick()
         waitText("Preferences saved.")
-        toggle.assertIsOn()
-        compose.onNodeWithText("Count: 0").assertIsDisplayed()
+        toggle.performScrollTo().assertIsOn()
+        compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         waitText("Preferences ready.")
-        toggle.assertIsOn()
-        compose.onNodeWithText("Count: 0").assertIsDisplayed()
+        toggle.performScrollTo().assertIsOn()
+        compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
     }
     @Test fun pauseAndResumeGate() {
         waitText("Progress ready.")
@@ -131,8 +133,8 @@ class StarterTest {
             instrumentation.runOnMainSync { activity.lifecycle.removeObserver(observer) }
         }
         waitText("Foreground active.")
-        compose.onNodeWithText("Add one").assertIsEnabled()
-        compose.onNodeWithText("Count: 0").assertIsDisplayed()
+        compose.onNodeWithText("Add one").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
     }
     @Test fun invalidPreferencesDoNotBlockProgress() {
         waitText("Preferences ready.")
@@ -142,14 +144,14 @@ class StarterTest {
         waitText("Preferences unavailable or not saved.")
         compose.onNodeWithContentDescription("Reduce motion").assertIsNotEnabled()
         waitText("Progress ready.")
-        compose.onNodeWithText("Add one").assertIsEnabled().performClick()
+        compose.onNodeWithText("Add one").performScrollTo().assertIsEnabled().performClick()
         waitText("Saved locally.")
         assertArrayEquals(raw,prefsFile.readBytes())
     }
     @Test fun nativeControlsHaveMinimumTargets() {
         waitText("Progress ready.")
         waitText("Preferences ready.")
-        compose.onNodeWithTag("progress-action").assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithContentDescription("Reduce motion").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        compose.onNodeWithTag("progress-action").performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Reduce motion").performScrollTo().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
     }
 }
