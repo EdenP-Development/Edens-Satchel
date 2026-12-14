@@ -33,6 +33,9 @@ private object ProgressOwner {
     private var store: LocalStore<Counter>? = null
     private var counters: LocalStore<CounterBoard>? = null
     fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
+    private var inventory: LocalStore<TableInventory>? = null
+    fun inventory(directory: File): LocalStore<TableInventory> = inventory ?: LocalStore(
+        AtomicRecordBackend(File(directory,"inventory.record")),1,TableInventoryCodec,{TableInventory()},{true},524288).also { inventory=it }
     private var characters: LocalStore<CharacterLibrary>? = null
     fun characters(directory: File): LocalStore<CharacterLibrary> = characters ?: LocalStore(
         AtomicRecordBackend(File(directory,"characters.record")),1,CharacterLibraryCodec,{CharacterLibrary()},{true},524288).also { characters=it }
@@ -193,6 +196,40 @@ class MainActivity : ComponentActivity() {
             val result=store.write(value)
             val after=store.read()
             main.post { if(!isDestroyed) { board=after.value;boardWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;boardBusy=false } }
+        }
+    }
+    private var inventory by mutableStateOf(TableInventory())
+    private var inventoryBusy by mutableStateOf(true)
+    private var inventoryWritable by mutableStateOf(false)
+    private var inventoryNotice by mutableStateOf("")
+    private fun loadInventory() {
+        inventoryBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.inventory(directory).read()
+            main.post { if(!isDestroyed) {
+                inventory=result.value
+                inventoryWritable=result.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                inventoryBusy=false
+                inventoryNotice=if(inventoryWritable) "Inventory ready." else "Inventory storage unavailable. Existing records protected."
+            } }
+        }
+    }
+    private fun changeInventory(value:TableInventory) {
+        if(!recoveryReady||!active||inventoryBusy||!inventoryWritable)return
+        inventoryBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val store=ProgressOwner.inventory(directory)
+            val result=store.write(value)
+            val after=store.read()
+            main.post { if(!isDestroyed) {
+                inventory=after.value
+                inventoryWritable=after.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                inventoryBusy=false
+                inventoryNotice=if(result==WriteStatus.OK&&after.status==ReadStatus.OK&&after.value==value)
+                    "Inventory saved locally." else "Inventory save not confirmed. Review before retrying."
+            } }
         }
     }
     private var characters by mutableStateOf(CharacterLibrary())
@@ -554,6 +591,7 @@ class MainActivity : ComponentActivity() {
                         loadPreferences()
                         loadBoard()
                         loadCharacters()
+                        loadInventory()
                         loadHistory()
                         loadAdventure()
                     }
@@ -581,6 +619,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        var inventoryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var charactersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -607,7 +646,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Format version 1")
                                 }
                             }
-                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record, adventures and characters are not included.")
+                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record, adventures, characters and inventory are not included.")
                             Button(onClick=::chooseExport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-backup")) { Text("Export Satchel") }
                             OutlinedButton(onClick=::chooseImport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy,
@@ -667,6 +706,8 @@ class MainActivity : ComponentActivity() {
                             } else AdventureScreen(adventureDefinitions.first { AdventureKey.of(it)==adventureLocation!!.key },adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
                                 onStart={},onChoice={adventureCommand(it)},onReload={loadAdventure()},
                                 onBack={loadAdventure(null)})
+                        } else if (inventoryOpen) {
+                            InventoryScreen(inventory,active,inventoryWritable,inventoryBusy,inventoryNotice,::changeInventory,::loadInventory) { inventoryOpen=false }
                         } else if (charactersOpen) {
                             CharacterLibraryScreen(characters,active,charactersWritable,charactersBusy,characterNotice,::changeCharacters,::loadCharacters) { charactersOpen=false }
                         } else if (countersOpen) {
@@ -684,6 +725,7 @@ class MainActivity : ComponentActivity() {
                         Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
                         Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
                         Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
+                        Button(onClick={inventoryOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-inventory")) { Text("Inventory") }
                         Button(onClick={charactersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-characters")) { Text("Character library") }
                         OutlinedButton(onClick={backupOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-backup")) { Text("Satchel backup") }
                         OutlinedButton(onClick={adventureOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-adventure")) { Text("Adventure preview") }
