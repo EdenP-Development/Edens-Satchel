@@ -40,6 +40,9 @@ private object ProgressOwner {
     fun prefs(directory: File): LocalStore<Preferences> = preferences ?: LocalStore(
         AtomicRecordBackend(File(directory, "preferences.record")), 1, PreferencesCodec,
         { Preferences() }, { true }).also { preferences = it }
+    private var adventureOwner: AdventureRunStore? = null
+    fun adventure(directory: File): AdventureRunStore = adventureOwner ?: AdventureRunStore(
+        AtomicRecordBackend(File(directory,"adventure-preview.record")), PreviewAdventure.definition).also { adventureOwner=it }
     private var restoreOwner: SatchelRestore? = null
     fun restore(directory: File): SatchelRestore = restoreOwner ?: SatchelRestore(
         board(directory), history(directory), prefs(directory),
@@ -200,6 +203,52 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
         }
     }
+    private var adventureRun by mutableStateOf<AdventureRun?>(null)
+    private var adventureBusy by mutableStateOf(true)
+    private var adventureStatus by mutableStateOf(ReadStatus.UNAVAILABLE)
+    private var adventureMessage by mutableStateOf("")
+    private fun loadAdventure() {
+        adventureBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.adventure(directory).read()
+            main.post { if(!isDestroyed) {
+                adventureRun=result.value;adventureStatus=result.status;adventureBusy=false
+                adventureMessage=when(result.status) {
+                    ReadStatus.EMPTY -> "Ready to begin."
+                    ReadStatus.OK -> "Adventure saved locally."
+                    else -> "Adventure unavailable. Existing save protected."
+                }
+            } }
+        }
+    }
+    private fun adventureCommand(choice: AdventureChoice?) {
+        if(!active||!recoveryReady||adventureBusy||adventureStatus !in setOf(ReadStatus.EMPTY,ReadStatus.OK)) return
+        val current=adventureRun
+        if(choice==null&&adventureStatus!=ReadStatus.EMPTY) return
+        if(choice!=null&&current==null) return
+        val action=if(choice!=null&&current!=null) AdventureAction(
+            java.util.UUID.randomUUID().toString(),current.revision,current.sceneId,choice.id) else null
+        adventureBusy=true
+        adventureMessage="Saving adventure…"
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val store=ProgressOwner.adventure(directory)
+            val result=if(action==null) store.start(java.util.UUID.randomUUID().toString()) else store.apply(action)
+            val after=store.read()
+            main.post { if(!isDestroyed) {
+                adventureRun=after.value
+                adventureStatus=if(result.status==AdventureCommitStatus.UNCERTAIN) ReadStatus.UNAVAILABLE else after.status
+                adventureBusy=false
+                adventureMessage=when(result.status) {
+                    AdventureCommitStatus.SAVED, AdventureCommitStatus.EXISTING -> if(after.status==ReadStatus.OK) "Adventure saved locally." else "Save unavailable. Reload to check progress."
+                    AdventureCommitStatus.REJECTED -> "Choice not available. No changes applied."
+                    AdventureCommitStatus.BLOCKED -> "Adventure unavailable. Existing save protected."
+                    AdventureCommitStatus.UNCERTAIN -> "Save could not be confirmed. Reload to check progress."
+                }
+            } }
+        }
+    }
     private var backupBusy by mutableStateOf(false)
     private var backupMessage by mutableStateOf("")
     private var pendingImport by mutableStateOf<ValidatedBackup?>(null)
@@ -325,6 +374,7 @@ class MainActivity : ComponentActivity() {
                         loadPreferences()
                         loadBoard()
                         loadHistory()
+                        loadAdventure()
                     }
                 }
             }
@@ -341,6 +391,7 @@ class MainActivity : ComponentActivity() {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
                             Text(if(recoveryBusy) (if(backupBusy) "Restoring backup…" else "Checking saved data…") else "Recovery required. Your existing records are protected.",
@@ -362,7 +413,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Format version 1")
                                 }
                             }
-                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record is not included.")
+                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record and adventures are not included.")
                             Button(onClick=::chooseExport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-backup")) { Text("Export Satchel") }
                             OutlinedButton(onClick=::chooseImport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy,
@@ -390,6 +441,11 @@ class MainActivity : ComponentActivity() {
                                 confirmButton={TextButton(onClick=::applyImport,enabled=active&&!backupBusy,modifier=Modifier.testTag("confirm-restore")) { Text("Replace data") }},
                                 dismissButton={TextButton(onClick={confirmRestore=false}) { Text("Cancel") }})
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+                        } else if (adventureOpen) {
+                            BackHandler { if(!adventureBusy) adventureOpen=false }
+                            AdventureScreen(adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
+                                onStart={adventureCommand(null)},onChoice={adventureCommand(it)},onReload=::loadAdventure,
+                                onBack={adventureOpen=false})
                         } else if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
                         } else if (trayOpen) {
@@ -406,6 +462,7 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
                         Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
                         OutlinedButton(onClick={backupOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-backup")) { Text("Satchel backup") }
+                        OutlinedButton(onClick={adventureOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-adventure")) { Text("Adventure preview") }
                         HorizontalDivider()
                         Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         if (!busy || writable) Text(stringResource(R.string.count, count))

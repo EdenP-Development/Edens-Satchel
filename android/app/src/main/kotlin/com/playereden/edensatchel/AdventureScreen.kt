@@ -1,0 +1,68 @@
+package com.playereden.edensatchel
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import com.playereden.edensatchel.core.*
+
+/** Neutral original engineering fixture. Not the final starter adventure. */
+internal object PreviewAdventure {
+    val definition=ValidatedAdventure.validate(AdventureDefinition(
+        "lantern-road",1,"The Lantern Road","crossroads",
+        listOf(AdventureItem("lantern","Lantern")),listOf("helped"),listOf(
+            AdventureScene("crossroads","The Crossroads","Dusk settles over the road. A traveler offers a lantern in exchange for help gathering scattered supplies.",false,listOf(
+                AdventureChoice("help","Help the traveler","bridge",effects=listOf(AdventureEffect.AdjustItem("lantern",1),AdventureEffect.SetFlag("helped",true))),
+                AdventureChoice("walk","Continue alone","bridge"))),
+            AdventureScene("bridge","The Old Bridge","A dark passage runs beneath the bridge. The main road remains open.",false,listOf(
+                AdventureChoice("passage","Light the lantern and explore","sanctuary",conditions=listOf(AdventureCondition.HasItem("lantern",1))),
+                AdventureChoice("road","Follow the main road","village"))),
+            AdventureScene("sanctuary","The Hidden Sanctuary","Your lantern reveals a quiet shelter carved into the stone. Your journey ends in safety.",true),
+            AdventureScene("village","Journey's End","You arrive at a welcoming village as the evening bells ring.",true)
+        ))).definition!!
+    val engine=AdventureEngine(definition)
+}
+
+@Composable
+internal fun AdventureScreen(run:AdventureRun?,status:ReadStatus,busy:Boolean,active:Boolean,message:String,
+    onStart:()->Unit,onChoice:(AdventureChoice)->Unit,onReload:()->Unit,onBack:()->Unit) {
+    OutlinedButton(onClick=onBack,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
+    Text("The Lantern Road",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
+    Text("Adventure preview",color=MaterialTheme.colorScheme.primary)
+    if(busy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+    Text(message,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }.testTag("adventure-status"))
+    if(status !in setOf(ReadStatus.OK,ReadStatus.EMPTY)) {
+        OutlinedButton(onClick=onReload,enabled=active&&!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Reload adventure") }
+        return
+    }
+    if(run==null) {
+        Text("A short original adventure to test choices and saved progress.")
+        Button(onClick=onStart,enabled=active&&!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("start-adventure")) { Text("Begin adventure") }
+        return
+    }
+    val scene=PreviewAdventure.definition.definition.scenes.first { it.id==run.sceneId }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(scene.title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() }.testTag("adventure-scene"))
+            Text(scene.narrative,style=MaterialTheme.typography.bodyLarge)
+        }
+    }
+    Text("Inventory",style=MaterialTheme.typography.titleMedium)
+    if(run.inventory.isEmpty()) Text("Empty") else PreviewAdventure.definition.definition.items.forEach { item ->
+        run.inventory[item.id]?.let { Text(item.title+": "+it) }
+    }
+    if(scene.ending) {
+        Text("Adventure complete",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
+        Text("Your completed journey is saved.")
+    } else {
+        val choices=PreviewAdventure.engine.choices(run)
+        choices.forEach { choice ->
+            Button(onClick={onChoice(choice)},enabled=active&&!busy,
+                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("adventure-choice-"+choice.id)) { Text(choice.label) }
+        }
+        if(choices.isEmpty()) Text("No choices currently available.")
+    }
+}
