@@ -18,6 +18,20 @@ class BackupDocumentTest {
         assertFalse(BackupDocument.writeAndVerify(byteArrayOf(1),{opened=true;ByteArrayOutputStream()},{null}))
         assertFalse(opened)
     }
+    @Test fun previewRetainsExactInspectedBytes() {
+        val source=bytes.copyOf()
+        val candidate=ValidatedBackup.from(source)
+        source.fill(0)
+        assertEquals(1,candidate.preview.counterCount)
+        assertArrayEquals(bytes,candidate.confirmedBytes())
+        candidate.confirmedBytes().fill(0)
+        assertArrayEquals(bytes,candidate.confirmedBytes())
+    }
+    @Test fun readOnlyPreviewRejectsMalformedAndOversized() {
+        assertEquals(1,BackupDocument.readValidated(ByteArrayInputStream(bytes)).preview.counterCount)
+        assertTrue(runCatching { BackupDocument.readValidated(ByteArrayInputStream(byteArrayOf(1))) }.isFailure)
+        assertTrue(runCatching { BackupDocument.readValidated(ByteArrayInputStream(ByteArray(SatchelBackup.MAX_BYTES+1))) }.isFailure)
+    }
     @Test fun boundedReadAndMissingProvider() {
         assertTrue(runCatching { BackupDocument.readBounded(ByteArrayInputStream(ByteArray(SatchelBackup.MAX_BYTES+1))) }.isFailure)
         assertFalse(BackupDocument.writeAndVerify(bytes,{null},{null}))

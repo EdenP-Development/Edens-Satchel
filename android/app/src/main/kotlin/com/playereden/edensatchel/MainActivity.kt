@@ -202,12 +202,46 @@ class MainActivity : ComponentActivity() {
     }
     private var backupBusy by mutableStateOf(false)
     private var backupMessage by mutableStateOf("")
+    private var pendingImport by mutableStateOf<ValidatedBackup?>(null)
+    private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri==null) backupMessage="Import cancelled."
+        else readImport(uri)
+    }
+    private fun chooseImport() {
+        if(!active||!recoveryReady||backupBusy||pendingImport!=null||boardBusy||historyBusy||prefsBusy) return
+        backupMessage=""
+        try { importPicker.launch(arrayOf("*/*")) }
+        catch(_:Exception) { backupMessage="Unable to open file selection." }
+    }
+    private fun readImport(uri: Uri) {
+        if(backupBusy) return
+        backupBusy=true
+        pendingImport=null
+        backupMessage="Checking backup…"
+        val resolver=applicationContext.contentResolver
+        ProgressOwner.worker.execute {
+            val candidate=try {
+                resolver.openInputStream(uri)?.use(BackupDocument::readValidated)
+            } catch(_:Exception) { null }
+            main.post {
+                if(!isDestroyed) {
+                    backupBusy=false
+                    pendingImport=candidate
+                    backupMessage=if(candidate==null) "Backup invalid, unsupported or unreadable. No data changed." else "Backup validated. Review before replacing data."
+                }
+            }
+        }
+    }
+    private fun cancelImport() {
+        pendingImport=null
+        backupMessage="Import cancelled. No data changed."
+    }
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if(uri==null) backupMessage="Export cancelled."
         else exportTo(uri)
     }
     private fun chooseExport() {
-        if(!active||!recoveryReady||backupBusy||boardBusy||historyBusy||prefsBusy) return
+        if(!active||!recoveryReady||backupBusy||pendingImport!=null||boardBusy||historyBusy||prefsBusy) return
         backupMessage=""
         try { exportPicker.launch("Eden-Satchel.satchel") }
         catch(_:Exception) { backupMessage="Unable to open file selection." }
@@ -270,8 +304,8 @@ class MainActivity : ComponentActivity() {
                             if(!recoveryBusy) Button(onClick=::recoverAndLoad,enabled=active,
                                 modifier=Modifier.heightIn(min=48.dp).testTag("retry-recovery")) { Text("Retry recovery") }
                         } else if (backupOpen) {
-                            BackHandler { if(!backupBusy) backupOpen=false }
-                            OutlinedButton(onClick={backupOpen=false},enabled=!backupBusy,
+                            BackHandler { if(!backupBusy) { if(pendingImport!=null) cancelImport() else backupOpen=false } }
+                            OutlinedButton(onClick={cancelImport();backupOpen=false},enabled=!backupBusy,
                                 modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
                             Text("Satchel backup",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
                             Text("Keep a portable copy of your tabletop data.")
@@ -285,8 +319,25 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record is not included.")
-                            Button(onClick=::chooseExport,enabled=active&&!backupBusy&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
+                            Button(onClick=::chooseExport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-backup")) { Text("Export Satchel") }
+                            OutlinedButton(onClick=::chooseImport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy,
+                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("import-backup")) { Text("Preview backup") }
+                            pendingImport?.let { candidate ->
+                                val preview=candidate.preview
+                                Card(Modifier.fillMaxWidth().testTag("backup-preview")) {
+                                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("Validated backup preview",style=MaterialTheme.typography.titleLarge)
+                                        Text("Counters: "+board.entries.size+" → "+preview.counterCount)
+                                        Text("Roll history: "+history.size+" → "+preview.rollCount)
+                                        Text("Reduce motion: "+if(preview.preferences.reduceMotion) "On" else "Off")
+                                        Text("Roll sound: "+if(preview.preferences.rollSound) "On" else "Off")
+                                        Text("Tactile feedback: "+if(preview.preferences.tactile) "On" else "Off")
+                                        Text("Restoring would replace all three supported records, not merge them. No data has changed. Restoration is not yet available in this build.")
+                                        OutlinedButton(onClick=::cancelImport,modifier=Modifier.heightIn(min=48.dp).testTag("cancel-preview")) { Text("Close preview") }
+                                    }
+                                }
+                            }
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                         } else if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
