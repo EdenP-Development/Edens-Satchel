@@ -501,7 +501,13 @@ try:
     scroll_tap("Character library")
     scroll_to("Character storage unavailable. Existing records protected.")
     scroll_to("New character")
-    if visible("New character").get("enabled")!="false": raise RuntimeError("Corrupt character store allowed creation")
+    # Compose text descendants can be enabled even when their parent button is disabled.
+    # Attempt the actual tap and verify no editor opens or bytes change.
+    tap("New character")
+    time.sleep(1)
+    if visible("Cancel editing") is not None or visible("Save character") is not None:
+        raise RuntimeError("Corrupt character store allowed creation")
+    if character_bytes()!=corrupt: raise RuntimeError("Blocked creation modified invalid record")
     scroll_tap("Reload characters")
     scroll_to("Character storage unavailable. Existing records protected.")
     if character_bytes()!=corrupt: raise RuntimeError("Corrupt character record overwritten")
@@ -538,7 +544,13 @@ try:
     scroll_tap("Inventory")
     scroll_to("Inventory storage unavailable. Existing records protected.")
     scroll_to("New item")
-    if visible("New item").get("enabled")!="false": raise RuntimeError("Corrupt inventory allowed creation")
+    # Compose text descendants can be enabled even when their parent button is disabled.
+    # Attempt the actual tap and verify no editor opens or bytes change.
+    tap("New item")
+    time.sleep(1)
+    if visible("Cancel editing") is not None or visible("Save item") is not None:
+        raise RuntimeError("Corrupt inventory allowed creation")
+    if inventory_bytes()!=invalid_inventory: raise RuntimeError("Blocked creation modified invalid record")
     scroll_tap("Reload inventory")
     scroll_to("Inventory storage unavailable. Existing records protected.")
     if inventory_bytes()!=invalid_inventory or character_bytes()!=character_fixture: raise RuntimeError("Corrupt inventory or character record modified")
