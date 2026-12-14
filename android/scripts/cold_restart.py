@@ -469,6 +469,43 @@ try:
     if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other or exact_records()!=tools_before_export:
         raise RuntimeError("Authoring kit modified private records")
     print("AUTHORING_KIT_EXPORT PASS: actual picker, seven exact source documents, native navigation and private record preservation",flush=True)
+    # Independent seeded character record; native test exercises actual creation/edit.
+    shell("am","force-stop",PACKAGE)
+    character_fixture=("eden-local\n1\n3\n1:"+pack(b"QA-Rook")+":"+pack(b"Scout")+":"+pack(b"Local journal")+":"+pack(b"Health")+":"+pack(b"7/12")+"\n2:"+pack(b"QA-Mira")+"::").encode()
+    seed("characters.record",character_fixture)
+    def character_bytes():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/characters.record")
+    launch()
+    scroll_tap("Character library")
+    scroll_to("QA-Rook")
+    scroll_to("Health: 7/12")
+    scroll_to("Local journal")
+    scroll_to("QA-Mira")
+    if character_bytes()!=character_fixture: raise RuntimeError("Character fixture changed on load")
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Character process stop not verified")
+    launch()
+    scroll_tap("Character library")
+    scroll_to("QA-Rook")
+    scroll_to("Health: 7/12")
+    scroll_to("QA-Mira")
+    if character_bytes()!=character_fixture: raise RuntimeError("Character bytes changed on restart")
+    if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other or exact_records()!=tools_before_export:
+        raise RuntimeError("Character load changed unrelated records")
+    print("CHARACTER_COLD_RESTART PASS: two sheets, exact bytes and unrelated records preserved",flush=True)
+    shell("am","force-stop",PACKAGE)
+    corrupt=b"invalid character record"
+    seed("characters.record",corrupt)
+    launch()
+    scroll_tap("Character library")
+    scroll_to("Character storage unavailable. Existing records protected.")
+    scroll_to("New character")
+    if visible("New character").get("enabled")!="false": raise RuntimeError("Corrupt character store allowed creation")
+    scroll_tap("Reload characters")
+    scroll_to("Character storage unavailable. Existing records protected.")
+    if character_bytes()!=corrupt: raise RuntimeError("Corrupt character record overwritten")
+    print("CHARACTER_CORRUPT_BLOCK PASS: creation blocked and exact invalid bytes preserved",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
