@@ -268,6 +268,38 @@ try:
     after=adventure_record().decode("utf-8").split("\n")
     if after[7:11]!=["sanctuary","2","lantern:1","helped:true"]: raise RuntimeError("Unexpected ending checkpoint")
     print("ADVENTURE_COLD_RESTART PASS: actual UI action, exact saved state, process restart and conditional ending",flush=True)
+    original_journey=adventure_record()
+    scroll_tap("Back to adventures")
+    scroll_tap("Begin another journey")
+    scroll_to("The Crossroads")
+    scroll_tap("Continue alone")
+    scroll_to("Follow the main road")
+    if visible("Light the lantern and explore") is not None:
+        raise RuntimeError("Unqualified conditional path offered")
+    scroll_tap("Follow the main road")
+    scroll_to("Adventure complete")
+    def second_record():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/adventure-preview-slot-1.record")
+    other=second_record()
+    other_lines=other.decode("utf-8").split("\n")
+    if len(other_lines)!=12 or other_lines[7:11]!=["village","2","",""]:
+        raise RuntimeError("Unexpected second ending")
+    if other_lines[3]==after[3] or adventure_record()!=original_journey:
+        raise RuntimeError("Journey identity or isolation failure")
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Library process stop not verified")
+    launch()
+    node("Preferences ready.")
+    scroll_tap("Adventure preview")
+    scroll_tap("Open journey 1")
+    scroll_to("The Hidden Sanctuary")
+    scroll_tap("Back to adventures")
+    scroll_tap("Open journey 2")
+    scroll_to("Journey's End")
+    if adventure_record()!=original_journey or second_record()!=other:
+        raise RuntimeError("Journey bytes changed after reopening")
+    print("ADVENTURE_LIBRARY PASS: independent endings, exact original preservation and both journeys reopened after process stop",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
