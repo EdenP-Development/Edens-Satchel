@@ -156,6 +156,16 @@ try:
     def visible(text):
         shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
         return next((n for n in ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml")).iter("node") if n.get("text")==text),None)
+    def diagnose_window():
+        try:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            tree=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            for n in tree.iter("node"):
+                if n.get("text") or n.get("content-desc") or n.get("resource-id"):
+                    print("WINDOW", {k:n.get(k) for k in ("package","text","content-desc","resource-id","enabled","clickable","bounds")},flush=True)
+            print("ACTIVITY", "\n".join(x for x in shell("dumpsys","activity","activities").splitlines() if "ResumedActivity" in x or "topResumedActivity" in x),flush=True)
+        except Exception as exc:
+            print("Window diagnostic unavailable:",exc,flush=True)
     def scroll_to(text):
         for _ in range(12):
             if visible(text) is not None: return
@@ -165,7 +175,36 @@ try:
         raise RuntimeError("Scrollable text not found: "+text)
     def scroll_tap(text):
         scroll_to(text)
-        tap(text)
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            n=visible(text)
+            if n is not None and n.get("enabled")=="true":
+                coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
+                    shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+                    return
+            time.sleep(.25)
+        diagnose_window()
+        raise RuntimeError("Enabled control not found: "+text)
+    def picker_save():
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            tree=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            for n in tree.iter("node"):
+                package=n.get("package","")
+                label=(n.get("text") or n.get("content-desc") or "").strip().casefold()
+                resource=n.get("resource-id","").split("/")[-1]
+                if not package.endswith("documentsui") or n.get("enabled")!="true": continue
+                if label!="save" and resource!="save_button": continue
+                coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
+                    print("DOCUMENT_PICKER SAVE CONTROL",package,label,resource,flush=True)
+                    shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+                    return
+            time.sleep(.25)
+        diagnose_window()
+        raise RuntimeError("Enabled DocumentsUI save control not found")
     def open_backup():
         launch()
         node("Preferences ready.")
@@ -173,9 +212,8 @@ try:
         scroll_to("Export Satchel")
     open_backup()
     scroll_tap("Export Satchel")
-    node("Save")
     # Use the picker-provided default filename and local destination.
-    tap("Save")
+    picker_save()
     scroll_to("Backup saved and verified.")
     if exact_records()!=original: raise RuntimeError("Export modified source data")
     print("DOCUMENT_EXPORT PASS: provider write/readback and source preservation",flush=True)
@@ -200,6 +238,9 @@ try:
     if adb("exec-out","run-as",PACKAGE,"cat","files/restore-journal.record")!=b"eden-restore-idle\n":
         raise RuntimeError("Restore journal not settled")
     print("DOCUMENT_ROUNDTRIP PASS: actual picker, preview, cancel, confirm and exact restored records",flush=True)
+except Exception:
+    if "diagnose_window" in globals(): diagnose_window()
+    raise
 finally:
     # Preserve the primary error even if cleanup fails.
     for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml")]:
