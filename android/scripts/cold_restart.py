@@ -409,12 +409,43 @@ try:
     if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other:
         raise RuntimeError("Import restart changed saved records")
     print("ADVENTURE_IMPORT_RESTART PASS: source removed, definition and journey reopened, exact records preserved",flush=True)
+    # Export the installed definition via the actual CreateDocument provider.
+    # Use the picker default filename, then reimport that exact document.
+    scroll_tap("Back to adventures")
+    tools_before_export=exact_records()
+    scroll_tap("Export The Lost Coin · revision 1")
+    picker_save()
+    scroll_to("Adventure definition exported and verified.")
+    if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other or exact_records()!=tools_before_export:
+        raise RuntimeError("Definition export modified private records")
+    # The installed canonical definition is the exact expected export bytes.
+    # Locate the document in local shared storage independently of the app.
+    exported_paths=shell("find","/sdcard/Download","/sdcard/Documents","-type","f","-name","lost-coin-r1.json").splitlines()
+    if len(exported_paths)!=1: raise RuntimeError("Expected one local exported definition: "+repr(exported_paths))
+    exported_path=exported_paths[0]
+    exported=adb("exec-out","cat",exported_path)
+    if exported!=base64.b64decode(parts[2],validate=True):
+        raise RuntimeError("Exported bytes differ from installed canonical definition")
+    if json.loads(exported)!=definition:
+        raise RuntimeError("Export contains unexpected fields or content")
+    # The export and import picker share the local document provider; if
+    # the file was saved to Documents rather than Downloads, copy the exact
+    # exported bytes to the existing disposable Downloads fixture location.
+    if exported_path!="/sdcard/Download/lost-coin-r1.json":
+        shell("cp",exported_path,"/sdcard/Download/lost-coin-r1.json")
+    select_import("lost-coin-r1.json")
+    scroll_to("Review before installing. No records changed.")
+    scroll_tap("Add to my adventures")
+    scroll_to("Adventure already installed.")
+    if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other or exact_records()!=tools_before_export:
+        raise RuntimeError("Export roundtrip modified private records")
+    print("ADVENTURE_EXPORT_ROUNDTRIP PASS: actual provider export, canonical bytes, definition-only content, duplicate reimport and exact private record preservation",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
 finally:
     # Preserve the primary error even if cleanup fails.
-    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json")]:
+    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json","/sdcard/Download/lost-coin-r1.json","/sdcard/Documents/lost-coin-r1.json")]:
         try:
             shell(*args)
         except (subprocess.SubprocessError, OSError) as exc:
