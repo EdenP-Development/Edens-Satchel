@@ -69,13 +69,13 @@ internal fun AdventureScreen(adventure:ValidatedAdventure,run:AdventureRun?,stat
 }
 
 @Composable
-internal fun AdventureLibraryScreen(entries:List<CatalogJourney>,busy:Boolean,active:Boolean,message:String,
+internal fun AdventureLibraryScreen(definitions:List<ValidatedAdventure>,entries:List<CatalogJourney>,busy:Boolean,active:Boolean,message:String,
     onBegin:(AdventureKey)->Unit,onSelect:(AdventureLocation)->Unit,onReload:()->Unit,onBack:()->Unit) {
     OutlinedButton(onClick=onBack,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
     Text("My Adventures",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
     if(busy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
     Text(message,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
-    BuiltInAdventures.definitions.forEach { adventure ->
+    definitions.forEach { adventure ->
         val key=AdventureKey.of(adventure)
         val group=entries.filter { it.location.key==key }
         val lantern=key==BuiltInAdventures.lanternKey
@@ -91,8 +91,8 @@ internal fun AdventureLibraryScreen(entries:List<CatalogJourney>,busy:Boolean,ac
                         Text(scene.title)
                         Text(if(scene.ending) "Completed" else "In progress",color=MaterialTheme.colorScheme.primary)
                         OutlinedButton(onClick={onSelect(entry.location)},enabled=active&&!busy,
-                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(if(lantern) "resume-adventure-"+slot else "resume-breakfast-"+slot)) {
-                            Text(if(lantern) "Open journey "+(slot+1) else "Open Breakfast War journey "+(slot+1))
+                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(if(lantern) "resume-adventure-"+slot else if(key.id=="breakfast-war") "resume-breakfast-"+slot else "resume-"+key.digest+"-"+slot)) {
+                            Text(if(lantern) "Open journey "+(slot+1) else "Open "+adventure.definition.title.removePrefix("The ")+" journey "+(slot+1))
                         }
                     } else Text("Unavailable. Existing save protected.")
                 }
@@ -100,8 +100,8 @@ internal fun AdventureLibraryScreen(entries:List<CatalogJourney>,busy:Boolean,ac
         }
         if(group.any { it.status==ReadStatus.EMPTY }) {
             Button(onClick={onBegin(key)},enabled=active&&!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)
-                .testTag(if(lantern) "start-adventure" else "start-breakfast")) {
-                Text(if(!lantern) "Begin Breakfast War" else if(group.all { it.status==ReadStatus.EMPTY }) "Begin adventure" else "Begin another journey")
+                .testTag(if(lantern) "start-adventure" else if(key.id=="breakfast-war") "start-breakfast" else "start-"+key.digest)) {
+                Text(if(!lantern) "Begin "+adventure.definition.title.removePrefix("The ") else if(group.all { it.status==ReadStatus.EMPTY }) "Begin adventure" else "Begin another journey")
             }
         } else if(!busy) Text("No empty journey slots available.")
         HorizontalDivider()

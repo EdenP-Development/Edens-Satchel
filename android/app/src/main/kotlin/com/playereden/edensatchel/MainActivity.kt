@@ -40,8 +40,15 @@ private object ProgressOwner {
     fun prefs(directory: File): LocalStore<Preferences> = preferences ?: LocalStore(
         AtomicRecordBackend(File(directory, "preferences.record")), 1, PreferencesCodec,
         { Preferences() }, { true }).also { preferences = it }
+    private var registryOwner: AdventureRegistry? = null
+    fun registry(directory:File):AdventureRegistry = registryOwner ?: AdventureRegistry(
+        AtomicRecordBackend(File(directory,"adventure-definitions.record")),BuiltInAdventures.definitions).also { registryOwner=it }
     private var adventureOwner: AdventureCatalog? = null
-    fun adventure(directory: File): AdventureCatalog = adventureOwner ?: AdventureCatalog(BuiltInAdventures.definitions) { key,slot ->
+    fun refreshAdventures(directory:File):AdventureCatalog {
+        adventureOwner=null
+        return adventure(directory)
+    }
+    fun adventure(directory: File): AdventureCatalog = adventureOwner ?: AdventureCatalog(BuiltInAdventures.definitions+registry(directory).read().value) { key,slot ->
         val filename=if(key==BuiltInAdventures.lanternKey) {
             if(slot==0) "adventure-preview.record" else "adventure-preview-slot-"+slot+".record"
         } else "adventure-"+key.id+"-"+key.revision+"-"+key.digest+"-"+slot+".record"
@@ -207,6 +214,72 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
         }
     }
+    private var adventureDefinitions by mutableStateOf(BuiltInAdventures.definitions)
+    private var importPreview by mutableStateOf<AdventurePreview?>(null)
+    private var importNotice by mutableStateOf("")
+    private var importWarnings by mutableStateOf<List<AdventureDiagnostic>>(emptyList())
+    private var restoreAdventureDigest:String?=null
+    private var restoreAdventureSlot=-1
+    private val adventurePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) previewAdventure(uri)
+    }
+    private fun previewAdventure(uri:Uri) {
+        if(adventureBusy)return
+        adventureBusy=true;importPreview=null;importNotice="Reading adventure…";importWarnings=emptyList()
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=runCatching {
+                val bytes=contentResolver.openInputStream(uri)?.use { input ->
+                    val out=java.io.ByteArrayOutputStream()
+                    val buffer=ByteArray(8192)
+                    while(true) {
+                        val count=input.read(buffer)
+                        if(count<0)break
+                        if(out.size()+count>AdventureImport.MAX_BYTES) error("File too large")
+                        out.write(buffer,0,count)
+                    }
+                    out.toByteArray()
+                }?:error("Unavailable file")
+                ProgressOwner.registry(directory).preview(bytes)
+            }.getOrNull()
+            main.post { if(!isDestroyed) {
+                adventureBusy=false
+                importPreview=result?.preview
+                importWarnings=result?.diagnostics?:emptyList()
+                importNotice=when {
+                    result==null -> "File unavailable or too large."
+                    result.preview==null -> "Adventure rejected."
+                    else -> "Review before installing. No records changed."
+                }
+            } }
+        }
+    }
+    private fun installAdventure() {
+        val preview=importPreview?:return
+        if(adventureBusy||!active)return
+        adventureBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.registry(directory).install(preview)
+            val catalog=ProgressOwner.refreshAdventures(directory)
+            val definitions=catalog.definitions().map { it.definition }
+            val entries=catalog.journeys()
+            main.post { if(!isDestroyed) {
+                adventureDefinitions=definitions
+                publishAdventures(entries,null)
+                importPreview=null;importWarnings=emptyList()
+                importNotice=when(result.status) {
+                    InstallStatus.INSTALLED -> "Adventure installed."
+                    InstallStatus.EXISTING -> "Adventure already installed."
+                    InstallStatus.CONFLICT -> "Conflicting revision. Existing content protected."
+                    InstallStatus.FULL -> "Adventure registry capacity reached."
+                    InstallStatus.INVALID -> "Adventure rejected."
+                    InstallStatus.BLOCKED -> "Registry unavailable. Existing content protected."
+                    InstallStatus.UNCERTAIN -> "Installation could not be confirmed. Reload to check."
+                }
+            } }
+        }
+    }
     private var adventureRun by mutableStateOf<AdventureRun?>(null)
     private var adventureEntries by mutableStateOf<List<CatalogJourney>>(emptyList())
     private var adventureLocation by mutableStateOf<AdventureLocation?>(null)
@@ -230,8 +303,19 @@ class MainActivity : ComponentActivity() {
         adventureBusy=true
         val directory=filesDir
         ProgressOwner.worker.execute {
-            val entries=ProgressOwner.adventure(directory).journeys()
-            main.post { if(!isDestroyed) publishAdventures(entries,location) }
+            val catalog=ProgressOwner.refreshAdventures(directory)
+            val definitions=catalog.definitions().map { it.definition }
+            val entries=catalog.journeys()
+            main.post { if(!isDestroyed) {
+                adventureDefinitions=definitions
+                val restored=restoreAdventureDigest?.let { digest ->
+                    definitions.map(AdventureKey::of).firstOrNull { it.digest==digest }?.let { key ->
+                        if(restoreAdventureSlot in 0 until AdventureLibrary.SLOT_COUNT) AdventureLocation(key,restoreAdventureSlot) else null
+                    }
+                }
+                restoreAdventureDigest=null
+                publishAdventures(entries,restored?:location)
+            } }
         }
     }
     private fun adventureCommand(choice: AdventureChoice?,key:AdventureKey=BuiltInAdventures.lanternKey) {
@@ -404,8 +488,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val savedSlot=savedInstanceState?.getInt("adventure-slot",-1) ?: -1
         val savedKey=savedInstanceState?.getString("adventure-key")
-        val key=BuiltInAdventures.definitions.map(AdventureKey::of).firstOrNull { it.digest==savedKey }
-        if(key!=null&&savedSlot in 0 until AdventureLibrary.SLOT_COUNT) adventureLocation=AdventureLocation(key,savedSlot)
+        restoreAdventureDigest=savedKey
+        restoreAdventureSlot=savedSlot
         enableEdgeToEdge()
         recoverAndLoad()
         setContent {
@@ -467,9 +551,29 @@ class MainActivity : ComponentActivity() {
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                         } else if (adventureOpen) {
                             BackHandler { if(!adventureBusy) { if(adventureLocation!=null) loadAdventure(null) else adventureOpen=false } }
-                            if(adventureLocation==null) AdventureLibraryScreen(adventureEntries,adventureBusy,active,adventureMessage,
-                                onBegin={adventureCommand(null,it)},onSelect={loadAdventure(it)},onReload={loadAdventure(null)},onBack={adventureOpen=false})
-                            else AdventureScreen(BuiltInAdventures.definition(adventureLocation!!.key),adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
+                            if(adventureLocation==null) {
+                                AdventureLibraryScreen(adventureDefinitions,adventureEntries,adventureBusy,active,adventureMessage,
+                                    onBegin={adventureCommand(null,it)},onSelect={loadAdventure(it)},onReload={loadAdventure(null)},onBack={adventureOpen=false})
+                                OutlinedButton(onClick={adventurePicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))},
+                                    enabled=active&&!adventureBusy&&importPreview==null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("import-adventure")) { Text("Import adventure") }
+                                if(importNotice.isNotEmpty()) Text(importNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+                                importWarnings.forEach { Text(it.code+" "+it.path) }
+                                importPreview?.let { preview ->
+                                    val d=preview.definition.definition
+                                    Card(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            Text("Adventure preview",style=MaterialTheme.typography.titleLarge)
+                                            Text(d.title);Text("Revision "+d.revision)
+                                            Text("Scenes: "+d.scenes.size)
+                                            Text("Choices: "+d.scenes.sumOf { it.choices.size })
+                                            Text("Item types: "+d.items.size+" · Flags: "+d.flags.size)
+                                            Text("Structure validated. Story quality and playability are not guaranteed.")
+                                            Button(onClick=::installAdventure,enabled=active&&!adventureBusy,modifier=Modifier.testTag("confirm-adventure-import")) { Text("Add to my adventures") }
+                                            OutlinedButton(onClick={importPreview=null;importWarnings=emptyList();importNotice="Import cancelled. No records changed."},enabled=!adventureBusy) { Text("Cancel import") }
+                                        }
+                                    }
+                                }
+                            } else AdventureScreen(adventureDefinitions.first { AdventureKey.of(it)==adventureLocation!!.key },adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
                                 onStart={},onChoice={adventureCommand(it)},onReload={loadAdventure()},
                                 onBack={loadAdventure(null)})
                         } else if (countersOpen) {
