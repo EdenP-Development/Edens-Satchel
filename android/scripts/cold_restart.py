@@ -167,11 +167,12 @@ try:
         except Exception as exc:
             print("Window diagnostic unavailable:",exc,flush=True)
     def scroll_to(text):
-        for _ in range(12):
+        for attempt in range(24):
             if visible(text) is not None: return
             size=shell("wm","size")
             w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
-            shell("input","swipe",str(w//2),str(int(h*.78)),str(w//2),str(int(h*.35)),"350")
+            start,end=(.78,.35) if attempt<12 else (.35,.78)
+            shell("input","swipe",str(w//2),str(int(h*start)),str(w//2),str(int(h*end)),"350")
         raise RuntimeError("Scrollable text not found: "+text)
     def scroll_tap(text):
         scroll_to(text)
@@ -300,12 +301,120 @@ try:
     if adventure_record()!=original_journey or second_record()!=other:
         raise RuntimeError("Journey bytes changed after reopening")
     print("ADVENTURE_LIBRARY PASS: independent endings, exact original preservation and both journeys reopened after process stop",flush=True)
+    # Real DocumentsUI import, not a seeded registry or direct invocation.
+    # All external fixture paths are unique to the explicitly disposable emulator.
+    import json
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    fixture_dir="/sdcard/Download"
+    fixture_names=["eden-ci-lost-coin.json","eden-ci-conflicting-coin.json"]
+    fixture_paths=[fixture_dir+"/"+name for name in fixture_names]
+    source=Path(__file__).resolve().parents[2]/"examples/adventures/lost-coin.json"
+    definition=json.loads(source.read_text(encoding="utf-8"))
+    conflict=dict(definition,title="Conflicting Lost Coin")
+    with TemporaryDirectory() as temporary:
+        for name,value in zip(fixture_names,[definition,conflict]):
+            local=Path(temporary)/name
+            local.write_text(json.dumps(value,ensure_ascii=False),encoding="utf-8")
+            adb("push",str(local),fixture_dir+"/"+name)
+    # Explicitly locate Downloads in the picker if the previous backup directory differs.
+    def select_import(name):
+        scroll_tap("Import adventure")
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            tree=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            nodes=[n for n in tree.iter("node") if n.get("package","").endswith("documentsui")]
+            for n in nodes:
+                if n.get("text")==name and n.get("enabled")=="true":
+                    coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                    if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
+                        shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+                        return
+            # Open the navigation drawer via its accessibility label, then Downloads.
+            for label in ("Downloads","Show roots","Open navigation drawer"):
+                match=next((n for n in nodes if label in (n.get("text"),n.get("content-desc")) and n.get("enabled")=="true"),None)
+                if match is not None:
+                    coords=list(map(int,re.findall(r"\d+",match.get("bounds",""))))
+                    if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
+                        shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+                        break
+            time.sleep(.25)
+        diagnose_window()
+        raise RuntimeError("Import fixture not found in DocumentsUI: "+name)
+    def registry_bytes():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/adventure-definitions.record")
+    def assert_no_registry():
+        if any(name.startswith("adventure-definitions.record") for name in shell("run-as",PACKAGE,"ls","files").splitlines()):
+            raise RuntimeError("Preview unexpectedly created registry")
+    scroll_tap("Back to adventures")
+    select_import(fixture_names[0])
+    scroll_to("Review before installing. No records changed.")
+    assert_no_registry()
+    scroll_tap("Cancel import")
+    scroll_to("Import cancelled. No records changed.")
+    assert_no_registry()
+    select_import(fixture_names[0])
+    scroll_to("Review before installing. No records changed.")
+    scroll_tap("Add to my adventures")
+    scroll_to("Adventure installed.")
+    installed=registry_bytes()
+    parts=installed.decode("utf-8").split("\n")
+    if len(parts)!=3 or parts[:2]!=["eden-local","1"] or json.loads(base64.b64decode(parts[2],validate=True))!=definition:
+        raise RuntimeError("Installed registry differs from fixture")
+    select_import(fixture_names[0])
+    scroll_to("Review before installing. No records changed.")
+    scroll_tap("Add to my adventures")
+    scroll_to("Adventure already installed.")
+    if registry_bytes()!=installed: raise RuntimeError("Duplicate rewrote registry")
+    select_import(fixture_names[1])
+    scroll_to("Review before installing. No records changed.")
+    scroll_tap("Add to my adventures")
+    scroll_to("Conflicting revision. Existing content protected.")
+    if registry_bytes()!=installed: raise RuntimeError("Conflict rewrote registry")
+    print("ADVENTURE_IMPORT PASS: actual picker, cancel, install, duplicate and conflict",flush=True)
+    # Restart from the top of the library so the imported begin button is reachable.
+    shell("am","force-stop",PACKAGE)
+    launch()
+    node("Preferences ready.")
+    scroll_tap("Adventure preview")
+    scroll_tap("Begin Lost Coin · revision 1")
+    scroll_to("The Road")
+    scroll_tap("Collect the coin")
+    scroll_to("Gold coin: 1")
+    scroll_to("Adventure complete")
+    names=shell("run-as",PACKAGE,"ls","files").splitlines()
+    records=[name for name in names if re.fullmatch(r"adventure-lost-coin-1-[0-9a-f]{64}-0\.record",name)]
+    if len(records)!=1: raise RuntimeError("Expected exactly one imported journey")
+    imported_name=records[0]
+    def imported_record():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/"+imported_name)
+    imported=imported_record()
+    imported_lines=imported.decode("utf-8").split("\n")
+    if len(imported_lines)!=12 or imported_lines[7:11]!=["end","1","coin:1","collected:true"]:
+        raise RuntimeError("Imported journey checkpoint incorrect")
+    shell("rm","-f",*fixture_paths)
+    for path in fixture_paths:
+        result=subprocess.run(["adb","-s",SERIAL,"shell","test","-e",path],capture_output=True,timeout=30)
+        if result.returncode!=1: raise RuntimeError("External fixture removal not confirmed")
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Imported adventure process stop not verified")
+    launch()
+    node("Preferences ready.")
+    scroll_tap("Adventure preview")
+    scroll_tap("Open Lost Coin journey 1 · revision 1")
+    scroll_to("Adventure complete")
+    scroll_to("Gold coin: 1")
+    if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other:
+        raise RuntimeError("Import restart changed saved records")
+    print("ADVENTURE_IMPORT_RESTART PASS: source removed, definition and journey reopened, exact records preserved",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
 finally:
     # Preserve the primary error even if cleanup fails.
-    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml")]:
+    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json")]:
         try:
             shell(*args)
         except (subprocess.SubprocessError, OSError) as exc:
