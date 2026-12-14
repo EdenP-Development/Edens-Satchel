@@ -1,6 +1,9 @@
 package com.playereden.edensatchel
 
 import android.os.Bundle
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -197,6 +200,36 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
         }
     }
+    private var backupBusy by mutableStateOf(false)
+    private var backupMessage by mutableStateOf("")
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if(uri==null) backupMessage="Export cancelled."
+        else exportTo(uri)
+    }
+    private fun chooseExport() {
+        if(!active||!recoveryReady||backupBusy||boardBusy||historyBusy||prefsBusy) return
+        backupMessage=""
+        try { exportPicker.launch("Eden-Satchel.satchel") }
+        catch(_:Exception) { backupMessage="Unable to open file selection." }
+    }
+    private fun exportTo(uri: Uri) {
+        if(backupBusy) return
+        backupBusy=true
+        backupMessage="Saving backup…"
+        val directory=filesDir
+        val resolver=applicationContext.contentResolver
+        ProgressOwner.worker.execute {
+            val result=try {
+                val bytes=ProgressOwner.restore(directory).export()
+                if(bytes==null) "Backup unavailable. Existing records protected."
+                else if(BackupDocument.writeAndVerify(bytes,
+                    { resolver.openOutputStream(uri,"wt") },
+                    { resolver.openInputStream(uri) })) "Backup saved and verified."
+                else "Backup could not be verified. Do not rely on this file."
+            } catch(_:Exception) { "Backup could not be saved or verified. Do not rely on this file." }
+            main.post { if(!isDestroyed) { backupBusy=false;backupMessage=result } }
+        }
+    }
     private var recoveryBusy by mutableStateOf(true)
     private var recoveryReady by mutableStateOf(false)
     private fun recoverAndLoad() {
@@ -229,12 +262,32 @@ class MainActivity : ComponentActivity() {
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
                             Text(if(recoveryBusy) "Checking saved data…" else "Recovery required. Your existing records are protected.",
                                 modifier=Modifier.testTag("recovery-status").semantics { liveRegion=LiveRegionMode.Polite })
                             if(!recoveryBusy) Button(onClick=::recoverAndLoad,enabled=active,
                                 modifier=Modifier.heightIn(min=48.dp).testTag("retry-recovery")) { Text("Retry recovery") }
+                        } else if (backupOpen) {
+                            BackHandler { if(!backupBusy) backupOpen=false }
+                            OutlinedButton(onClick={backupOpen=false},enabled=!backupBusy,
+                                modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
+                            Text("Satchel backup",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
+                            Text("Keep a portable copy of your tabletop data.")
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Text("Included in this backup",style=MaterialTheme.typography.titleMedium)
+                                    Text("Tabletop counters: "+board.entries.size)
+                                    Text("Dice roll history: "+history.size)
+                                    Text("Feedback preferences: 3")
+                                    Text("Format version 1")
+                                }
+                            }
+                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record is not included.")
+                            Button(onClick=::chooseExport,enabled=active&&!backupBusy&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
+                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-backup")) { Text("Export Satchel") }
+                            if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                         } else if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
                         } else if (trayOpen) {
@@ -250,6 +303,7 @@ class MainActivity : ComponentActivity() {
                         Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
                         Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
                         Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
+                        OutlinedButton(onClick={backupOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-backup")) { Text("Satchel backup") }
                         HorizontalDivider()
                         Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         if (!busy || writable) Text(stringResource(R.string.count, count))
