@@ -232,8 +232,52 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private var confirmRestore by mutableStateOf(false)
+    private fun applyImport() {
+        val candidate=pendingImport ?: return
+        if(!active||!recoveryReady||backupBusy||boardBusy||historyBusy||prefsBusy||!boardWritable||!historyWritable||!prefsWritable||!confirmRestore) return
+        val bytes=candidate.confirmedBytes()
+        confirmRestore=false
+        pendingImport=null
+        backupBusy=true
+        recoveryReady=false
+        recoveryBusy=true
+        backupMessage="Restoring backup…"
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val owner=ProgressOwner.restore(directory)
+            val status=owner.restore(bytes)
+            val recovery=owner.recover()
+            val c=if(recovery!=RestoreStatus.RECOVERY_REQUIRED) ProgressOwner.board(directory).read() else null
+            val h=if(recovery!=RestoreStatus.RECOVERY_REQUIRED) ProgressOwner.history(directory).read() else null
+            val p=if(recovery!=RestoreStatus.RECOVERY_REQUIRED) ProgressOwner.prefs(directory).read() else null
+            main.post {
+                if(!isDestroyed) {
+                    backupBusy=false
+                    recoveryBusy=false
+                    if(c!=null&&h!=null&&p!=null) {
+                        board=c.value;history=h.value;reduceMotion=p.value.reduceMotion;rollSound=p.value.rollSound;tactile=p.value.tactile
+                        boardWritable=c.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                        historyWritable=h.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                        prefsWritable=p.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                        boardBusy=false;historyBusy=false;prefsBusy=false
+                        prefsMessage=if(prefsWritable) R.string.prefs_ready else R.string.prefs_blocked
+                        recoveryReady=true
+                    }
+                    backupMessage=when {
+                        !recoveryReady -> "Restore interrupted. Recovery required."
+                        status==RestoreStatus.APPLIED&&c?.status==ReadStatus.OK&&h?.status==ReadStatus.OK&&p?.status==ReadStatus.OK&&recovery==RestoreStatus.NO_PENDING -> "Backup restored and verified."
+                        status==RestoreStatus.RECOVERED||recovery==RestoreStatus.RECOVERED -> "Restore did not complete. Previous data recovered."
+                        status==RestoreStatus.INVALID||status==RestoreStatus.BLOCKED -> "Restore rejected. Existing records protected."
+                        else -> "Restore result could not be confirmed. Check your records."
+                    }
+                }
+            }
+        }
+    }
     private fun cancelImport() {
         pendingImport=null
+        confirmRestore=false
         backupMessage="Import cancelled. No data changed."
     }
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -299,7 +343,7 @@ class MainActivity : ComponentActivity() {
                         var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
-                            Text(if(recoveryBusy) "Checking saved data…" else "Recovery required. Your existing records are protected.",
+                            Text(if(recoveryBusy) (if(backupBusy) "Restoring backup…" else "Checking saved data…") else "Recovery required. Your existing records are protected.",
                                 modifier=Modifier.testTag("recovery-status").semantics { liveRegion=LiveRegionMode.Polite })
                             if(!recoveryBusy) Button(onClick=::recoverAndLoad,enabled=active,
                                 modifier=Modifier.heightIn(min=48.dp).testTag("retry-recovery")) { Text("Retry recovery") }
@@ -333,11 +377,18 @@ class MainActivity : ComponentActivity() {
                                         Text("Reduce motion: "+if(preview.preferences.reduceMotion) "On" else "Off")
                                         Text("Roll sound: "+if(preview.preferences.rollSound) "On" else "Off")
                                         Text("Tactile feedback: "+if(preview.preferences.tactile) "On" else "Off")
-                                        Text("Restoring would replace all three supported records, not merge them. No data has changed. Restoration is not yet available in this build.")
+                                        Text("Restoring replaces all three supported records, not merges them. Export your current Satchel first if you want to keep a portable copy. No data has changed.")
+                                        Button(onClick={confirmRestore=true},enabled=active&&!backupBusy&&boardWritable&&historyWritable&&prefsWritable,
+                                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("request-restore")) { Text("Restore backup") }
                                         OutlinedButton(onClick=::cancelImport,modifier=Modifier.heightIn(min=48.dp).testTag("cancel-preview")) { Text("Close preview") }
                                     }
                                 }
                             }
+                            if(confirmRestore&&pendingImport!=null) AlertDialog(onDismissRequest={confirmRestore=false},
+                                title={Text("Replace current Satchel data?")},
+                                text={Text("Replace all tabletop counters, roll history and feedback preferences with this validated backup. This does not merge records.")},
+                                confirmButton={TextButton(onClick=::applyImport,enabled=active&&!backupBusy,modifier=Modifier.testTag("confirm-restore")) { Text("Replace data") }},
+                                dismissButton={TextButton(onClick={confirmRestore=false}) { Text("Cancel") }})
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                         } else if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
