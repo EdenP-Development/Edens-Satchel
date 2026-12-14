@@ -28,7 +28,9 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
     onChange:(CreativeCollection)->Unit,onReload:()->Unit,
     imageBusy:Boolean,imageNotice:String,imageResult:CreativeImageRef?,
     onChooseImage:()->Unit,onConsumeImage:()->Unit,
-    onThumbnail:(CreativeImageRef,(android.graphics.Bitmap?)->Unit)->Unit,onBack:()->Unit) {
+    onThumbnail:(CreativeImageRef,(android.graphics.Bitmap?)->Unit)->Unit,
+    playerPresets:PlayerPresets,presetsBusy:Boolean,presetsWritable:Boolean,presetsNotice:String,
+    onPresetsChange:(PlayerPresets)->Unit,onPresetsReload:()->Unit,onBack:()->Unit) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -40,6 +42,18 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         restore={ list->list.chunked(2).map { it[0] to it[1] } }
     )) { mutableStateOf(emptyList<Pair<String,String>>()) }
     var presetOpen by remember { mutableStateOf(false) }
+    var savePresetOpen by rememberSaveable { mutableStateOf(false) }
+    var presetName by rememberSaveable { mutableStateOf("") }
+    var pendingPresetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var removePresetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var managePresets by rememberSaveable { mutableStateOf(false) }
+    val canWritePresets=active&&presetsWritable&&!presetsBusy&&!busy&&!imageBusy
+    LaunchedEffect(presetsBusy,presetsNotice,playerPresets,pendingPresetName) {
+        if(!presetsBusy&&pendingPresetName!=null) {
+            if(presetsNotice=="Preset saved locally."&&playerPresets.entries.any { it.name==pendingPresetName }) savePresetOpen=false
+            pendingPresetName=null
+        }
+    }
     var pendingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var removeId by rememberSaveable { mutableStateOf<Long?>(null) }
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -83,6 +97,25 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
             confirmButton={TextButton(onClick={onChange(collection.remove(asset.id));removeId=null},enabled=enabled) { Text("Remove") }},
             dismissButton={TextButton(onClick={removeId=null}) { Text("Cancel") }})
     }
+    if(savePresetOpen) {
+        val proposed=runCatching { playerPresets.add(presetName,properties.map { CreativeProperty(it.first.trim(),it.second) }) }.getOrNull()
+        AlertDialog(onDismissRequest={if(!presetsBusy)savePresetOpen=false},title={Text("Save reusable preset")},
+            text={Column {
+                Text("Copy these property names and current values. Existing creations will not change.")
+                OutlinedTextField(presetName,{presetName=it.take(80)},label={Text("Preset name")},singleLine=true,enabled=!presetsBusy,modifier=Modifier.testTag("custom-preset-name"))
+                if(proposed==null) Text("Use a unique name and valid properties.")
+                Text(presetsNotice)
+            }},
+            confirmButton={TextButton(onClick={if(proposed!=null) { pendingPresetName=presetName.trim();onPresetsChange(proposed) }},
+                enabled=canWritePresets&&proposed!=null&&pendingPresetName==null,modifier=Modifier.testTag("confirm-save-preset")) { Text("Save preset") }},
+            dismissButton={TextButton(onClick={savePresetOpen=false},enabled=!presetsBusy) { Text("Cancel") }})
+    }
+    playerPresets.entries.firstOrNull { it.id==removePresetId }?.let { preset ->
+        AlertDialog(onDismissRequest={removePresetId=null},title={Text("Remove preset?")},
+            text={Text("Existing creations keep their copied properties.")},
+            confirmButton={TextButton(onClick={onPresetsChange(playerPresets.remove(preset.id));removePresetId=null},enabled=canWritePresets) { Text("Remove preset") }},
+            dismissButton={TextButton(onClick={removePresetId=null}) { Text("Cancel") }})
+    }
     if(editing) {
         Text(if(selected==null) "New creation" else "Edit creation",style=MaterialTheme.typography.titleLarge)
         OutlinedTextField(name,{name=it.take(80)},label={Text("Name")},singleLine=true,enabled=enabled,modifier=Modifier.fillMaxWidth().testTag("creation-name"))
@@ -116,6 +149,16 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
                 }
             }
         }
+        if(playerPresets.entries.isNotEmpty()) {
+            Text("Your saved presets",style=MaterialTheme.typography.titleSmall)
+            playerPresets.entries.forEach { preset ->
+                OutlinedButton(onClick={
+                    val used=properties.map { it.first.trim().lowercase(java.util.Locale.ROOT) }.toSet()
+                    properties=properties+preset.properties.filter { it.label.trim().lowercase(java.util.Locale.ROOT) !in used }
+                        .take((12-properties.size).coerceAtLeast(0)).map { it.label to it.value }
+                },enabled=enabled&&properties.size<12,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("apply-player-preset-"+preset.id)) { Text("Apply "+preset.name) }
+            }
+        }
         properties.forEachIndexed { index,field ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -131,6 +174,10 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         OutlinedButton(onClick={properties=properties+("" to "")},enabled=enabled&&properties.size<12,
             modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("add-property")) { Text("Add custom property") }
         Text("${properties.size}/12 properties")
+        OutlinedButton(onClick={presetName="";savePresetOpen=true},enabled=canWritePresets&&properties.isNotEmpty()&&playerPresets.entries.size<32,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("save-player-preset")) { Text("Save properties as preset") }
+        Text(presetsNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+        if(!presetsWritable&&!presetsBusy) OutlinedButton(onClick=onPresetsReload,enabled=active) { Text("Reload presets") }
         val asset=candidate(selected?:collection.nextId)
         val updated=asset?.let { runCatching {
             if(selected==null) collection.add(it.name,it.kind,it.notes,it.image,it.properties) else collection.update(it)
@@ -140,6 +187,21 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
             enabled=enabled&&updated!=null&&pendingId==null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("save-creation")) { Text("Save creation") }
     } else {
         Text("Keep your personal characters, miniatures, props and markers together.")
+        OutlinedButton(onClick={managePresets=!managePresets},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("manage-player-presets")) { Text(if(managePresets) "Hide saved presets" else "Manage saved presets") }
+        if(managePresets) {
+            Text(presetsNotice)
+            if(!presetsWritable&&!presetsBusy) OutlinedButton(onClick=onPresetsReload,enabled=active) { Text("Reload presets") }
+            if(playerPresets.entries.isEmpty()&&!presetsBusy&&presetsWritable) Text("Save a property configuration while editing a creation.")
+            playerPresets.entries.forEach { preset ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(preset.name,style=MaterialTheme.typography.titleMedium)
+                        preset.properties.forEach { Text(it.label+": "+it.value.ifEmpty { "Not set" }) }
+                        TextButton(onClick={removePresetId=preset.id},enabled=canWritePresets,modifier=Modifier.heightIn(min=48.dp)) { Text("Remove "+preset.name) }
+                    }
+                }
+            }
+        }
         Button(onClick={start(null)},enabled=enabled&&collection.entries.size<128,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("new-creation")) { Text("New creation") }
         OutlinedTextField(search,{search=it.take(80)},label={Text("Find creations")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("creation-search"))
         val shown=collection.entries.filter { search.isBlank()||it.name.contains(search.trim(),ignoreCase=true)||it.kind.label().contains(search.trim(),ignoreCase=true) }

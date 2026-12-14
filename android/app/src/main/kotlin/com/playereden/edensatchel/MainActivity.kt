@@ -36,6 +36,9 @@ private object ProgressOwner {
     private var imageStore: CreativeImageStore? = null
     fun images(directory:File):CreativeImageStore = imageStore ?: CreativeImageStore(
         File(directory,"creative-images")).also { imageStore=it }
+    private var presets: LocalStore<PlayerPresets>? = null
+    fun presets(directory:File):LocalStore<PlayerPresets> = presets ?: LocalStore(
+        AtomicRecordBackend(File(directory,"player-presets.record")),1,PlayerPresetsCodec,{PlayerPresets()},{true},262144).also { presets=it }
     private var creative: LocalStore<CreativeCollection>? = null
     fun creative(directory:File):LocalStore<CreativeCollection> = creative ?: LocalStore(
         AtomicRecordBackend(File(directory,"creative.record")),1,CreativeCollectionCodec,{CreativeCollection()},{true},1048576).also { creative=it }
@@ -256,6 +259,40 @@ class MainActivity : ComponentActivity() {
                 android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
             }.getOrNull()
             main.post { if(!isDestroyed) callback(bitmap) }
+        }
+    }
+    private var playerPresets by mutableStateOf(PlayerPresets())
+    private var presetsBusy by mutableStateOf(true)
+    private var presetsWritable by mutableStateOf(false)
+    private var presetsNotice by mutableStateOf("")
+    private fun loadPresets() {
+        presetsBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.presets(directory).read()
+            main.post { if(!isDestroyed) {
+                playerPresets=result.value
+                presetsWritable=result.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                presetsBusy=false
+                presetsNotice=if(presetsWritable) "Presets ready." else "Preset storage unavailable. Existing records protected."
+            } }
+        }
+    }
+    private fun changePresets(value:PlayerPresets) {
+        if(!active||!recoveryReady||presetsBusy||!presetsWritable)return
+        presetsBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val store=ProgressOwner.presets(directory)
+            val result=store.write(value)
+            val after=store.read()
+            main.post { if(!isDestroyed) {
+                playerPresets=after.value
+                presetsWritable=after.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                presetsBusy=false
+                presetsNotice=if(result==WriteStatus.OK&&after.status==ReadStatus.OK&&after.value==value)
+                    "Preset saved locally." else "Preset save not confirmed. Review before retrying."
+            } }
         }
     }
     private var creative by mutableStateOf(CreativeCollection())
@@ -722,6 +759,7 @@ class MainActivity : ComponentActivity() {
                         loadInventory()
                         loadEncounter()
                         loadCreative()
+                        loadPresets()
                         loadHistory()
                         loadAdventure()
                     }
@@ -778,7 +816,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Format version 1")
                                 }
                             }
-                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record, adventures, characters, inventory, encounters and creative collection are not included.")
+                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record, adventures, characters, inventory, encounters, creative collection and player presets are not included.")
                             Button(onClick=::chooseExport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-backup")) { Text("Export Satchel") }
                             OutlinedButton(onClick=::chooseImport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy,
@@ -840,7 +878,8 @@ class MainActivity : ComponentActivity() {
                                 onBack={loadAdventure(null)})
                         } else if (creativeOpen) {
                             CreativeCollectionScreen(creative,active,creativeWritable,creativeBusy,creativeNotice,::changeCreative,::loadCreative,
-                                creativeImageBusy,creativeImageNotice,creativeImageResult,::chooseCreativeImage,::consumeCreativeImage,::readCreativeThumbnail) { creativeOpen=false }
+                                creativeImageBusy,creativeImageNotice,creativeImageResult,::chooseCreativeImage,::consumeCreativeImage,::readCreativeThumbnail,
+                                playerPresets,presetsBusy,presetsWritable,presetsNotice,::changePresets,::loadPresets) { creativeOpen=false }
                         } else if (encounterOpen) {
                             EncounterScreen(encounter,active,encounterWritable,encounterBusy,encounterNotice,::changeEncounter,::loadEncounter) { encounterOpen=false }
                         } else if (inventoryOpen) {

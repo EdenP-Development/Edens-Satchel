@@ -44,7 +44,7 @@ class PlayerPresetsTest {
         assertEquals(saved,store().read().value)
         val bad="invalid preset record".toByteArray()
         backend.bytes=bad
-        assertEquals(WriteStatus.INVALID,store().read().status)
+        assertEquals(ReadStatus.INVALID,store().read().status)
         assertEquals(WriteStatus.BLOCKED,store().write(saved))
         assertArrayEquals(bad,backend.bytes)
     }
