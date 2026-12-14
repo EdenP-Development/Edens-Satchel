@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -34,6 +35,11 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
     var kindName by rememberSaveable { mutableStateOf(CreativeKind.OTHER.name) }
     var notes by rememberSaveable { mutableStateOf("") }
     var imageDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    var properties by rememberSaveable(stateSaver=listSaver<List<Pair<String,String>>,String>(
+        save={ list->list.flatMap { listOf(it.first,it.second) } },
+        restore={ list->list.chunked(2).map { it[0] to it[1] } }
+    )) { mutableStateOf(emptyList<Pair<String,String>>()) }
+    var presetOpen by remember { mutableStateOf(false) }
     var pendingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var removeId by rememberSaveable { mutableStateOf<Long?>(null) }
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -47,7 +53,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         }
     }
     fun candidate(id:Long):CreativeAsset?=runCatching {
-        CreativeAsset(id,name.trim(),CreativeKind.valueOf(kindName),notes,imageDigest?.let(::CreativeImageRef),collection.entries.firstOrNull { it.id==id }?.properties.orEmpty())
+        CreativeAsset(id,name.trim(),CreativeKind.valueOf(kindName),notes,imageDigest?.let(::CreativeImageRef),properties.map { CreativeProperty(it.first.trim(),it.second) })
     }.getOrNull()
     LaunchedEffect(busy,collection,pendingId,writable) {
         val id=pendingId
@@ -58,7 +64,8 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
     }
     fun start(asset:CreativeAsset?) {
         selected=asset?.id;name=asset?.name.orEmpty();kindName=(asset?.kind?:CreativeKind.OTHER).name
-        notes=asset?.notes.orEmpty();imageDigest=asset?.image?.sha256;editing=true
+        notes=asset?.notes.orEmpty();imageDigest=asset?.image?.sha256
+        properties=asset?.properties.orEmpty().map { it.label to it.value };editing=true
     }
     fun back() { if(!busy&&!imageBusy) { if(editing) discard=true else onBack() } }
     BackHandler { back() }
@@ -93,11 +100,42 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         if(imageDigest!=null) TextButton(onClick={imageDigest=null},enabled=enabled,modifier=Modifier.heightIn(min=48.dp)) { Text("Detach image") }
         if(imageNotice.isNotEmpty()) Text(imageNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
         Text("Images are copied locally. Save creation to attach; unused copies are retained for now.")
+        Text("Properties and statistics",style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
+        Text("Optional. Add your own values or use a preset. Satchel does not enforce game rules.")
+        Box {
+            OutlinedButton(onClick={presetOpen=true},enabled=enabled&&properties.size<12,
+                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("creation-preset")) { Text("Apply property preset") }
+            DropdownMenu(expanded=presetOpen,onDismissRequest={presetOpen=false}) {
+                CreativePreset.values().forEach { preset ->
+                    DropdownMenuItem(text={Text(preset.name.lowercase().replaceFirstChar { it.uppercase() })},onClick={
+                        val labels=properties.map { it.first.trim().lowercase(java.util.Locale.ROOT) }.toSet()
+                        properties=properties+preset.labels.filter { it.lowercase(java.util.Locale.ROOT) !in labels }
+                            .take((12-properties.size).coerceAtLeast(0)).map { it to "" }
+                        presetOpen=false
+                    },modifier=Modifier.testTag("preset-"+preset.name))
+                }
+            }
+        }
+        properties.forEachIndexed { index,field ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(field.first,{ v->properties=properties.mapIndexed { i,p->if(i==index) v.take(40) to p.second else p } },
+                        label={Text("Property name")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth().testTag("property-label-"+index))
+                    OutlinedTextField(field.second,{ v->properties=properties.mapIndexed { i,p->if(i==index) p.first to v.take(80) else p } },
+                        label={Text("Value (optional)")},enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth().testTag("property-value-"+index))
+                    TextButton(onClick={properties=properties.filterIndexed { i,_->i!=index }},enabled=enabled,
+                        modifier=Modifier.heightIn(min=48.dp).testTag("remove-property-"+index)) { Text("Remove property") }
+                }
+            }
+        }
+        OutlinedButton(onClick={properties=properties+("" to "")},enabled=enabled&&properties.size<12,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("add-property")) { Text("Add custom property") }
+        Text("${properties.size}/12 properties")
         val asset=candidate(selected?:collection.nextId)
         val updated=asset?.let { runCatching {
             if(selected==null) collection.add(it.name,it.kind,it.notes,it.image,it.properties) else collection.update(it)
         }.getOrNull() }
-        if(updated==null) Text("Enter a valid creation name.")
+        if(updated==null) Text("Enter a valid creation name and unique, nonblank property names. Values may be blank.")
         Button(onClick={if(updated!=null&&asset!=null) { pendingId=asset.id;onChange(updated) }},
             enabled=enabled&&updated!=null&&pendingId==null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("save-creation")) { Text("Save creation") }
     } else {
@@ -114,6 +152,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text(asset.name,style=MaterialTheme.typography.titleLarge)
                         if(asset.notes.isNotEmpty()) Text(asset.notes)
+                        asset.properties.forEach { property -> Text(property.label+": "+property.value.ifEmpty { "Not set" }) }
                         asset.image?.let { CreativeThumbnail(it,onThumbnail) } ?: Text("No image attached")
                         OutlinedButton(onClick={start(asset)},enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("edit-creation-"+asset.id)) { Text("Edit creation") }
                         TextButton(onClick={removeId=asset.id},enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("remove-creation-"+asset.id)) { Text("Remove creation") }
