@@ -32,7 +32,7 @@ jobs:
       - name: Verify authoring contract consistency
         run: python scripts/verify_authoring_contract.py
       - run: gradle --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-      - run: python scripts/verify_tests.py core/build/test-results/test 112
+      - run: python scripts/verify_tests.py core/build/test-results/test 117
       - run: python scripts/verify_tests.py app/build/test-results/testDebugUnitTest 8
       - name: Verify exact packaged dice audio
         run: python ../tools/audio/verify_apk_audio.py app/build/outputs/apk/debug/app-debug.apk
