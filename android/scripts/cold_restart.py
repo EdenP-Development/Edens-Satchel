@@ -147,6 +147,59 @@ try:
     if adb("exec-out","run-as",PACKAGE,"cat","files/restore-journal.record")!=b"invalid recovery journal":
         raise RuntimeError("Invalid journal was overwritten")
     print("STARTUP_RECOVERY_BLOCKED PASS: invalid journal and tool records preserved",flush=True)
+    # Actual system document picker round-trip, on the same disposable emulator.
+    shell("am","force-stop",PACKAGE)
+    seed("restore-journal.record",b"eden-restore-idle\n")
+    def exact_records():
+        return {name:adb("exec-out","run-as",PACKAGE,"cat","files/"+name) for name in expected}
+    original=exact_records()
+    def visible(text):
+        shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+        return next((n for n in ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml")).iter("node") if n.get("text")==text),None)
+    def scroll_to(text):
+        for _ in range(12):
+            if visible(text) is not None: return
+            size=shell("wm","size")
+            w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
+            shell("input","swipe",str(w//2),str(int(h*.78)),str(w//2),str(int(h*.35)),"350")
+        raise RuntimeError("Scrollable text not found: "+text)
+    def scroll_tap(text):
+        scroll_to(text)
+        tap(text)
+    def open_backup():
+        launch()
+        node("Preferences ready.")
+        tap("Satchel backup")
+        scroll_to("Export Satchel")
+    open_backup()
+    scroll_tap("Export Satchel")
+    node("Save")
+    # Use the picker-provided default filename and local destination.
+    tap("Save")
+    scroll_to("Backup saved and verified.")
+    if exact_records()!=original: raise RuntimeError("Export modified source data")
+    print("DOCUMENT_EXPORT PASS: provider write/readback and source preservation",flush=True)
+    shell("am","force-stop",PACKAGE)
+    seed("table-counters.record",b"eden-local\n1\n1")
+    seed("roll-history.record",b"eden-local\n1\n")
+    seed("preferences.record",b"eden-local\n1\nfalse")
+    changed=exact_records()
+    open_backup()
+    scroll_tap("Preview backup")
+    tap("Eden-Satchel.satchel")
+    scroll_to("Validated backup preview")
+    scroll_tap("Restore backup")
+    node("Replace current Satchel data?")
+    tap("Cancel")
+    if exact_records()!=changed: raise RuntimeError("Cancel modified records")
+    scroll_tap("Restore backup")
+    tap("Replace data")
+    # Restore returns to the backup screen, potentially at the top.
+    scroll_to("Backup restored and verified.")
+    if exact_records()!=original: raise RuntimeError("Confirmed restore did not reproduce exact fixture")
+    if adb("exec-out","run-as",PACKAGE,"cat","files/restore-journal.record")!=b"eden-restore-idle\n":
+        raise RuntimeError("Restore journal not settled")
+    print("DOCUMENT_ROUNDTRIP PASS: actual picker, preview, cancel, confirm and exact restored records",flush=True)
 finally:
     # Preserve the primary error even if cleanup fails.
     for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml")]:
