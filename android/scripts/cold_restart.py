@@ -11,12 +11,19 @@ def adb(*args):
 def shell(*args):
     return adb("shell",*args).decode().strip()
 def node(text):
-    deadline=time.monotonic()+25
+    deadline=time.monotonic()+45
+    attempts=0
     while time.monotonic()<deadline:
         shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
         xml=adb("exec-out","cat","/sdcard/eden-starter-window.xml")
         for n in ET.fromstring(xml).iter("node"):
             if n.get("text")==text: return n
+        if text in {"Progress ready.","Count: 0","Count: 1","Add one","Saved locally.","Preferences ready.","Tabletop counters","Dice tray","Satchel backup","Adventure preview"}:
+            size=shell("wm","size")
+            w,h=map(int,re.findall(r"(\\d+)x(\\d+)",size)[-1])
+            start,end=(.78,.35) if attempts%6<3 else (.35,.78)
+            shell("input","swipe",str(w//2),str(int(h*start)),str(w//2),str(int(h*end)),"350")
+            attempts+=1
         time.sleep(.25)
     raise RuntimeError("UI text not found: "+text)
 def tap(text):
@@ -318,8 +325,8 @@ try:
             local.write_text(json.dumps(value,ensure_ascii=False),encoding="utf-8")
             adb("push",str(local),fixture_dir+"/"+name)
     # Explicitly locate Downloads in the picker if the previous backup directory differs.
-    def select_import(name):
-        scroll_tap("Import adventure")
+    def select_import(name,control="Import adventure"):
+        scroll_tap(control)
         deadline=time.monotonic()+30
         while time.monotonic()<deadline:
             shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
@@ -606,12 +613,91 @@ try:
     if encounter_bytes()!=invalid_encounter or inventory_bytes()!=inventory_fixture or character_bytes()!=character_fixture:
         raise RuntimeError("Corrupt encounter or unrelated record modified")
     print("ENCOUNTER_CORRUPT_BLOCK PASS: creation and start blocked, exact invalid bytes preserved",flush=True)
+    # Real local image provider import. Generate a synthetic PNG using only Python stdlib.
+    import struct, zlib
+    def png_chunk(kind,data):
+        return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    png=b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">IIBBBBB",32,16,8,2,0,0,0))+png_chunk(b"IDAT",zlib.compress((b"\x00"+b"\x24\x88\x44"*32)*16))+png_chunk(b"IEND",b"")
+    image_name="eden-ci-creative.png"
+    with TemporaryDirectory() as temporary:
+        local=Path(temporary)/image_name
+        local.write_bytes(png)
+        adb("push",str(local),fixture_dir+"/"+image_name)
+    shell("am","force-stop",PACKAGE)
+    seed("encounter.record",advanced)
+    launch()
+    scroll_tap("Creative collection")
+    scroll_to("Collection ready.")
+    scroll_tap("New creation")
+    scroll_tap("Name")
+    shell("input","text","QA-Image-Asset")
+    shell("input","keyevent","4")
+    select_import(image_name,"Choose image")
+    scroll_to("Image ready. Save creation to attach it.")
+    scroll_tap("Save creation")
+    scroll_to("Collection saved locally.")
+    def creative_bytes():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/creative.record")
+    saved_creative=creative_bytes()
+    entries=saved_creative.decode().split("\n")[3:]
+    entry=next(row.split(":") for row in entries if row.split(":")[2]==pack(b"QA-Image-Asset"))
+    digest=entry[4]
+    if not re.fullmatch(r"[0-9a-f]{64}",digest): raise RuntimeError("Invalid saved image digest")
+    image_path="files/creative-images/"+digest+".png"
+    def image_bytes():
+        return adb("exec-out","run-as",PACKAGE,"cat",image_path)
+    saved_image=image_bytes()
+    if hashlib.sha256(saved_image).hexdigest()!=digest or saved_image[:8]!=b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError("Stored image does not match digest or PNG signature")
+    if struct.unpack(">II",saved_image[16:24])!=(32,16): raise RuntimeError("Unexpected normalized dimensions")
+    def wait_preview():
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            nodes=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml")).iter("node")
+            if any(n.get("content-desc")=="Creation image" and n.get("package")==PACKAGE for n in nodes): return
+            size=shell("wm","size")
+            w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
+            shell("input","swipe",str(w//2),str(int(h*.78)),str(w//2),str(int(h*.35)),"300")
+        raise RuntimeError("Native image preview not found")
+    scroll_to("QA-Image-Asset")
+    wait_preview()
+    # Duplicate import should reuse the exact private image without a new image file.
+    scroll_tap("Edit creation")
+    select_import(image_name,"Replace image")
+    scroll_to("Image ready. Save creation to attach it.")
+    scroll_tap("Save creation")
+    scroll_to("Collection saved locally.")
+    if creative_bytes()!=saved_creative or image_bytes()!=saved_image: raise RuntimeError("Duplicate import changed saved asset")
+    names=shell("run-as",PACKAGE,"ls","files/creative-images").splitlines()
+    if names!=[digest+".png"]: raise RuntimeError("Duplicate import created extra image content")
+    shell("rm","-f",fixture_dir+"/"+image_name)
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Creative process stop not verified")
+    launch()
+    scroll_tap("Creative collection")
+    scroll_to("QA-Image-Asset")
+    wait_preview()
+    if creative_bytes()!=saved_creative or image_bytes()!=saved_image: raise RuntimeError("Creative data changed on restart")
+    if character_bytes()!=character_fixture or inventory_bytes()!=inventory_fixture or encounter_bytes()!=advanced or exact_records()!=tools_before_export:
+        raise RuntimeError("Creative image import changed unrelated records")
+    print("CREATIVE_IMAGE_ROUNDTRIP PASS: actual provider, duplicate reuse, source removal, cold restart and exact bytes",flush=True)
+    shell("am","force-stop",PACKAGE)
+    seed("creative-images/"+digest+".png",b"invalid image")
+    launch()
+    scroll_tap("Creative collection")
+    scroll_to("QA-Image-Asset")
+    scroll_to("Image unavailable. Reference retained.")
+    if creative_bytes()!=saved_creative or image_bytes()!=b"invalid image":
+        raise RuntimeError("Missing image fallback modified metadata or invalid bytes")
+    print("CREATIVE_IMAGE_CORRUPT PASS: missing-image fallback and exact metadata preserved",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
 finally:
     # Preserve the primary error even if cleanup fails.
-    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json","/sdcard/Download/lost-coin-r1.json","/sdcard/Documents/lost-coin-r1.json","/sdcard/Download/Eden-Satchel-Authoring-v1.txt","/sdcard/Documents/Eden-Satchel-Authoring-v1.txt")]:
+    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json","/sdcard/Download/eden-ci-creative.png","/sdcard/Download/lost-coin-r1.json","/sdcard/Documents/lost-coin-r1.json","/sdcard/Download/Eden-Satchel-Authoring-v1.txt","/sdcard/Documents/Eden-Satchel-Authoring-v1.txt")]:
         try:
             shell(*args)
         except (subprocess.SubprocessError, OSError) as exc:
