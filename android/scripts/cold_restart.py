@@ -238,6 +238,35 @@ try:
     if adb("exec-out","run-as",PACKAGE,"cat","files/restore-journal.record")!=b"eden-restore-idle\n":
         raise RuntimeError("Restore journal not settled")
     print("DOCUMENT_ROUNDTRIP PASS: actual picker, preview, cancel, confirm and exact restored records",flush=True)
+    # Actual UI-created adventure, not a seeded save. Reinstall/reset above is disposable only.
+    shell("am","force-stop",PACKAGE)
+    launch()
+    node("Preferences ready.")
+    scroll_tap("Adventure preview")
+    scroll_tap("Begin adventure")
+    scroll_to("The Crossroads")
+    scroll_tap("Help the traveler")
+    scroll_to("Lantern: 1")
+    def adventure_record():
+        return adb("exec-out","run-as",PACKAGE,"cat","files/adventure-preview.record")
+    before=adventure_record()
+    lines=before.decode("utf-8").split("\n")
+    if len(lines)!=12 or lines[:3]!=["eden-local","1","adventure-run-v1"] or lines[7:11]!=["bridge","1","lantern:1","helped:true"]:
+        raise RuntimeError("Unexpected adventure checkpoint")
+    shell("am","force-stop",PACKAGE)
+    stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
+    if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Adventure process stop not verified")
+    launch()
+    node("Preferences ready.")
+    scroll_tap("Adventure preview")
+    node("The Old Bridge")
+    scroll_to("Lantern: 1")
+    if adventure_record()!=before: raise RuntimeError("Adventure changed on restart")
+    scroll_tap("Light the lantern and explore")
+    scroll_to("Adventure complete")
+    after=adventure_record().decode("utf-8").split("\n")
+    if after[7:11]!=["sanctuary","2","lantern:1","helped:true"]: raise RuntimeError("Unexpected ending checkpoint")
+    print("ADVENTURE_COLD_RESTART PASS: actual UI action, exact saved state, process restart and conditional ending",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
