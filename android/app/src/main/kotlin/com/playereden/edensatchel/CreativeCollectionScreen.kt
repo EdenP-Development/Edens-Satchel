@@ -1,6 +1,9 @@
 package com.playereden.edensatchel
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,7 +24,10 @@ private fun CreativeKind.label():String=when(this) {
 
 @Composable
 internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boolean,writable:Boolean,busy:Boolean,notice:String,
-    onChange:(CreativeCollection)->Unit,onReload:()->Unit,onBack:()->Unit) {
+    onChange:(CreativeCollection)->Unit,onReload:()->Unit,
+    imageBusy:Boolean,imageNotice:String,imageResult:CreativeImageRef?,
+    onChooseImage:()->Unit,onConsumeImage:()->Unit,
+    onThumbnail:(CreativeImageRef,(android.graphics.Bitmap?)->Unit)->Unit,onBack:()->Unit) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -33,7 +39,13 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
     var discard by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
-    val enabled=active&&writable&&!busy
+    val enabled=active&&writable&&!busy&&!imageBusy
+    LaunchedEffect(imageResult,editing) {
+        if(imageResult!=null) {
+            if(editing) imageDigest=imageResult.sha256
+            onConsumeImage()
+        }
+    }
     fun candidate(id:Long):CreativeAsset?=runCatching {
         CreativeAsset(id,name.trim(),CreativeKind.valueOf(kindName),notes,imageDigest?.let(::CreativeImageRef))
     }.getOrNull()
@@ -48,9 +60,9 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         selected=asset?.id;name=asset?.name.orEmpty();kindName=(asset?.kind?:CreativeKind.OTHER).name
         notes=asset?.notes.orEmpty();imageDigest=asset?.image?.sha256;editing=true
     }
-    fun back() { if(!busy) { if(editing) discard=true else onBack() } }
+    fun back() { if(!busy&&!imageBusy) { if(editing) discard=true else onBack() } }
     BackHandler { back() }
-    OutlinedButton(onClick={back()},enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text(if(editing) "Cancel editing" else "Back to Satchel") }
+    OutlinedButton(onClick={back()},enabled=!busy&&!imageBusy,modifier=Modifier.heightIn(min=48.dp)) { Text(if(editing) "Cancel editing" else "Back to Satchel") }
     Text("Creative collection",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
     Text(if(busy) "Loading or saving collection…" else notice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
     if(!writable&&!busy) OutlinedButton(onClick=onReload,enabled=active,modifier=Modifier.heightIn(min=48.dp)) { Text("Reload collection") }
@@ -74,7 +86,13 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
             }
         }
         OutlinedTextField(notes,{notes=it.take(512)},label={Text("Notes")},enabled=enabled,modifier=Modifier.fillMaxWidth().testTag("creation-notes"))
-        if(imageDigest!=null) Text("Saved image reference retained.")
+        imageDigest?.let { CreativeThumbnail(CreativeImageRef(it),onThumbnail) }
+        OutlinedButton(onClick=onChooseImage,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("choose-creation-image")) {
+            Text(if(imageDigest==null) "Choose image" else "Replace image")
+        }
+        if(imageDigest!=null) TextButton(onClick={imageDigest=null},enabled=enabled,modifier=Modifier.heightIn(min=48.dp)) { Text("Detach image") }
+        if(imageNotice.isNotEmpty()) Text(imageNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+        Text("Images are copied locally. Save creation to attach; unused copies are retained for now.")
         val asset=candidate(selected?:collection.nextId)
         val updated=asset?.let { runCatching {
             if(selected==null) collection.add(it.name,it.kind,it.notes,it.image) else collection.update(it)
@@ -96,7 +114,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text(asset.name,style=MaterialTheme.typography.titleLarge)
                         if(asset.notes.isNotEmpty()) Text(asset.notes)
-                        Text(if(asset.image==null) "No image attached" else "Saved image reference")
+                        if(asset.image==null) Text("No image attached") else CreativeThumbnail(asset.image,onThumbnail)
                         OutlinedButton(onClick={start(asset)},enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("edit-creation-"+asset.id)) { Text("Edit creation") }
                         TextButton(onClick={removeId=asset.id},enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("remove-creation-"+asset.id)) { Text("Remove creation") }
                     }
@@ -104,4 +122,19 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
             }
         }
     }
+}
+
+@Composable
+private fun CreativeThumbnail(ref:CreativeImageRef,load:(CreativeImageRef,(android.graphics.Bitmap?)->Unit)->Unit) {
+    var bitmap by remember(ref) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var finished by remember(ref) { mutableStateOf(false) }
+    DisposableEffect(ref) {
+        var disposed=false
+        load(ref) { value -> if(!disposed) { bitmap=value;finished=true } }
+        onDispose { disposed=true }
+    }
+    val current=bitmap
+    if(current!=null) Image(current.asImageBitmap(),contentDescription="Creation image",
+        contentScale=ContentScale.Fit,modifier=Modifier.fillMaxWidth().height(144.dp).testTag("creation-image-preview"))
+    else Text(if(finished) "Image unavailable. Reference retained." else "Loading image…")
 }

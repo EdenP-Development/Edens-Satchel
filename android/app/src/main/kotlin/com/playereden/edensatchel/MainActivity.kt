@@ -33,6 +33,9 @@ private object ProgressOwner {
     private var store: LocalStore<Counter>? = null
     private var counters: LocalStore<CounterBoard>? = null
     fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
+    private var imageStore: CreativeImageStore? = null
+    fun images(directory:File):CreativeImageStore = imageStore ?: CreativeImageStore(
+        File(directory,"creative-images")).also { imageStore=it }
     private var creative: LocalStore<CreativeCollection>? = null
     fun creative(directory:File):LocalStore<CreativeCollection> = creative ?: LocalStore(
         AtomicRecordBackend(File(directory,"creative.record")),1,CreativeCollectionCodec,{CreativeCollection()},{true},524288).also { creative=it }
@@ -202,6 +205,57 @@ class MainActivity : ComponentActivity() {
             val result=store.write(value)
             val after=store.read()
             main.post { if(!isDestroyed) { board=after.value;boardWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;boardBusy=false } }
+        }
+    }
+    private var creativeImageResult by mutableStateOf<CreativeImageRef?>(null)
+    private var creativeImageBusy by mutableStateOf(false)
+    private var creativeImageNotice by mutableStateOf("")
+    private var creativePickerPending=false
+    private val creativePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        creativePickerPending=false
+        if(uri==null) {
+            creativeImageBusy=false
+            creativeImageNotice="Image selection cancelled."
+        } else if(!recoveryReady||!creativeWritable) {
+            creativeImageBusy=false
+            creativeImageNotice="Collection unavailable. Image not imported."
+        } else {
+            creativeImageBusy=true
+            creativeImageNotice="Processing image locally…"
+            val directory=filesDir
+            val resolver=applicationContext.contentResolver
+            ProgressOwner.worker.execute {
+                val ref=runCatching {
+                    val input=resolver.openInputStream(uri) ?: error("Image unavailable")
+                    ProgressOwner.images(directory).importImage(input)
+                }.getOrNull()
+                main.post { if(!isDestroyed) {
+                    creativeImageResult=ref
+                    creativeImageBusy=false
+                    creativeImageNotice=if(ref==null) "Image could not be imported. Check format, size or available storage." else "Image ready. Save creation to attach it."
+                } }
+            }
+        }
+    }
+    private fun chooseCreativeImage() {
+        if(!active||!recoveryReady||!creativeWritable||creativeBusy||creativeImageBusy||creativePickerPending)return
+        creativeImageResult=null
+        creativeImageBusy=true
+        creativePickerPending=true
+        creativeImageNotice="Choose an image."
+        try { creativePicker.launch(arrayOf("image/jpeg","image/png","image/webp")) }
+        catch(_:Exception) { creativePickerPending=false;creativeImageBusy=false;creativeImageNotice="Image picker unavailable." }
+    }
+    private fun consumeCreativeImage() { creativeImageResult=null }
+    private fun readCreativeThumbnail(ref:CreativeImageRef, callback:(android.graphics.Bitmap?)->Unit) {
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val bitmap=runCatching {
+                val bytes=ProgressOwner.images(directory).read(ref)?:return@runCatching null
+                val options=android.graphics.BitmapFactory.Options().apply { inSampleSize=4 }
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
+            }.getOrNull()
+            main.post { if(!isDestroyed) callback(bitmap) }
         }
     }
     private var creative by mutableStateOf(CreativeCollection())
@@ -785,7 +839,8 @@ class MainActivity : ComponentActivity() {
                                 onStart={},onChoice={adventureCommand(it)},onReload={loadAdventure()},
                                 onBack={loadAdventure(null)})
                         } else if (creativeOpen) {
-                            CreativeCollectionScreen(creative,active,creativeWritable,creativeBusy,creativeNotice,::changeCreative,::loadCreative) { creativeOpen=false }
+                            CreativeCollectionScreen(creative,active,creativeWritable,creativeBusy,creativeNotice,::changeCreative,::loadCreative,
+                                creativeImageBusy,creativeImageNotice,creativeImageResult,::chooseCreativeImage,::consumeCreativeImage,::readCreativeThumbnail) { creativeOpen=false }
                         } else if (encounterOpen) {
                             EncounterScreen(encounter,active,encounterWritable,encounterBusy,encounterNotice,::changeEncounter,::loadEncounter) { encounterOpen=false }
                         } else if (inventoryOpen) {
