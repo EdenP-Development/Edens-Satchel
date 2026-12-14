@@ -20,7 +20,7 @@ def node(text):
             if n.get("text")==text: return n
         if text in {"Progress ready.","Count: 0","Count: 1","Add one","Saved locally.","Preferences ready.","Tabletop counters","Dice tray","Satchel backup","Adventure preview"}:
             size=shell("wm","size")
-            w,h=map(int,re.findall(r"(\\d+)x(\\d+)",size)[-1])
+            w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
             start,end=(.78,.35) if attempts%6<3 else (.35,.78)
             shell("input","swipe",str(w//2),str(int(h*start)),str(w//2),str(int(h*end)),"350")
             attempts+=1
