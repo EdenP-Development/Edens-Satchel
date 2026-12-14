@@ -12,7 +12,7 @@ import java.io.File
 class AdventureScreenTest {
     @get:Rule val compose=createAndroidComposeRule<MainActivity>()
     private fun click(tag:String) {
-        compose.waitUntil(10000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
     }
     private fun scene(title:String) {
@@ -67,5 +67,48 @@ class AdventureScreenTest {
         scene("The Hidden Sanctuary")
         assertArrayEquals(original,file.readBytes())
         assertArrayEquals(secondBytes,second.readBytes())
+        val breakfast=BuiltInAdventures.breakfast
+        val key=com.playereden.edensatchel.core.AdventureKey.of(breakfast)
+        val breakfastCodec=AdventureRunCodec(breakfast)
+        val endings=listOf(
+            Triple(listOf("waffles","listen","negotiate"),"The Great Brunch","feast"),
+            Triple(listOf("waffles","support"),"The Square Kingdom","waffle-end"),
+            Triple(listOf("pancakes","support"),"The Round Kingdom","pancake-end"),
+            Triple(listOf("leave"),"A Quiet Morning","quiet")
+        )
+        val saved=linkedMapOf<File,ByteArray>()
+        val ids=mutableSetOf<String>()
+        endings.forEachIndexed { slot,(actions,title,ending) ->
+            compose.onNodeWithText("Back to adventures").performScrollTo().performClick()
+            click("start-breakfast")
+            scene("The Breakfast Square")
+            actions.forEachIndexed { index,choice ->
+                if(slot==2&&index==1) compose.onNodeWithTag("adventure-choice-negotiate").assertDoesNotExist()
+                click("adventure-choice-"+choice)
+                if(choice=="listen") {
+                    scene("The Round Table")
+                    compose.onNodeWithText("Breakfast token: 1").performScrollTo().assertExists()
+                }
+            }
+            scene(title)
+            val record=File(file.parentFile,"adventure-"+key.id+"-"+key.revision+"-"+key.digest+"-"+slot+".record")
+            val bytes=record.readBytes()
+            val journey=breakfastCodec.decode(bytes.decodeToString().split('\n',limit=3)[2])
+            assertEquals(ending,journey.sceneId)
+            assertEquals(actions.size.toLong(),journey.revision)
+            assertTrue(ids.add(journey.id))
+            assertTrue(journey.inventory.isEmpty())
+            if(slot==0) {
+                assertEquals(true,journey.flags["heard-waffles"])
+                assertEquals(true,journey.flags["heard-pancakes"])
+            }
+            saved[record]=bytes
+            saved.forEach { (f,b) -> assertArrayEquals(b,f.readBytes()) }
+            assertArrayEquals(original,file.readBytes())
+            assertArrayEquals(secondBytes,second.readBytes())
+        }
+        compose.activityRule.scenario.recreate()
+        scene("A Quiet Morning")
+        saved.forEach { (f,b) -> assertArrayEquals(b,f.readBytes()) }
     }
 }

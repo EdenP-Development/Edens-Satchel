@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
     private var adventureBusy by mutableStateOf(true)
     private var adventureStatus by mutableStateOf(ReadStatus.UNAVAILABLE)
     private var adventureMessage by mutableStateOf("")
-    private fun publishAdventures(entries:List<AdventureLibrary.Entry>,slot:Int) {
+    private fun publishAdventures(entries:List<CatalogJourney>,location:AdventureLocation?) {
         adventureEntries=entries
         adventureLocation=location
         val selected=entries.firstOrNull { it.location==location }
