@@ -40,9 +40,12 @@ private object ProgressOwner {
     fun prefs(directory: File): LocalStore<Preferences> = preferences ?: LocalStore(
         AtomicRecordBackend(File(directory, "preferences.record")), 1, PreferencesCodec,
         { Preferences() }, { true }).also { preferences = it }
-    private var adventureOwner: AdventureLibrary? = null
-    fun adventure(directory: File): AdventureLibrary = adventureOwner ?: AdventureLibrary(PreviewAdventure.definition) { slot ->
-        AtomicRecordBackend(File(directory,if(slot==0) "adventure-preview.record" else "adventure-preview-slot-"+slot+".record"))
+    private var adventureOwner: AdventureCatalog? = null
+    fun adventure(directory: File): AdventureCatalog = adventureOwner ?: AdventureCatalog(BuiltInAdventures.definitions) { key,slot ->
+        val filename=if(key==BuiltInAdventures.lanternKey) {
+            if(slot==0) "adventure-preview.record" else "adventure-preview-slot-"+slot+".record"
+        } else "adventure-"+key.id+"-"+key.revision+"-"+key.digest+"-"+slot+".record"
+        AtomicRecordBackend(File(directory,filename))
     }.also { adventureOwner=it }
     private var restoreOwner: SatchelRestore? = null
     fun restore(directory: File): SatchelRestore = restoreOwner ?: SatchelRestore(
@@ -205,15 +208,15 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var adventureRun by mutableStateOf<AdventureRun?>(null)
-    private var adventureEntries by mutableStateOf<List<AdventureLibrary.Entry>>(emptyList())
-    private var adventureSlot by mutableIntStateOf(-1)
+    private var adventureEntries by mutableStateOf<List<CatalogJourney>>(emptyList())
+    private var adventureLocation by mutableStateOf<AdventureLocation?>(null)
     private var adventureBusy by mutableStateOf(true)
     private var adventureStatus by mutableStateOf(ReadStatus.UNAVAILABLE)
     private var adventureMessage by mutableStateOf("")
     private fun publishAdventures(entries:List<AdventureLibrary.Entry>,slot:Int) {
         adventureEntries=entries
-        adventureSlot=slot
-        val selected=entries.firstOrNull { it.slot==slot }
+        adventureLocation=location
+        val selected=entries.firstOrNull { it.location==location }
         adventureRun=selected?.run
         adventureStatus=selected?.status ?: ReadStatus.EMPTY
         adventureBusy=false
@@ -223,20 +226,20 @@ class MainActivity : ComponentActivity() {
             else -> "Adventure unavailable. Existing save protected."
         }
     }
-    private fun loadAdventure(slot:Int=adventureSlot) {
+    private fun loadAdventure(location:AdventureLocation?=adventureLocation) {
         adventureBusy=true
         val directory=filesDir
         ProgressOwner.worker.execute {
-            val entries=ProgressOwner.adventure(directory).entries()
-            main.post { if(!isDestroyed) publishAdventures(entries,slot) }
+            val entries=ProgressOwner.adventure(directory).journeys()
+            main.post { if(!isDestroyed) publishAdventures(entries,location) }
         }
     }
-    private fun adventureCommand(choice: AdventureChoice?) {
+    private fun adventureCommand(choice: AdventureChoice?,key:AdventureKey=BuiltInAdventures.lanternKey) {
         if(!active||!recoveryReady||adventureBusy) return
         val current=adventureRun
-        val slot=adventureSlot
-        if(choice==null&&slot!=-1) return
-        if(choice!=null&&(current==null||adventureStatus!=ReadStatus.OK||slot<0)) return
+        val location=adventureLocation
+        if(choice==null&&location!=null) return
+        if(choice!=null&&(current==null||adventureStatus!=ReadStatus.OK||location==null)) return
         val action=if(choice!=null&&current!=null) AdventureAction(
             java.util.UUID.randomUUID().toString(),current.revision,current.sceneId,choice.id) else null
         adventureBusy=true
@@ -244,11 +247,11 @@ class MainActivity : ComponentActivity() {
         val directory=filesDir
         ProgressOwner.worker.execute {
             val library=ProgressOwner.adventure(directory)
-            val (target,result)=if(action==null) library.begin(java.util.UUID.randomUUID().toString())
-                else slot to library.apply(slot,current!!.id,action)
-            val entries=library.entries()
+            val (target,result)=if(action==null) library.begin(key,java.util.UUID.randomUUID().toString())
+                else location to library.apply(location!!,current!!.id,action)
+            val entries=library.journeys()
             main.post { if(!isDestroyed) {
-                publishAdventures(entries,target ?: -1)
+                publishAdventures(entries,target)
                 if(result.status==AdventureCommitStatus.UNCERTAIN) adventureStatus=ReadStatus.UNAVAILABLE
                 adventureMessage=when(result.status) {
                     AdventureCommitStatus.SAVED, AdventureCommitStatus.EXISTING -> if(adventureStatus==ReadStatus.OK) "Adventure saved locally." else "Save unavailable. Reload to check progress."
@@ -391,12 +394,18 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun onSaveInstanceState(outState:Bundle) {
-        outState.putInt("adventure-slot",adventureSlot)
+        adventureLocation?.let { location ->
+            outState.putInt("adventure-slot",location.slot)
+            outState.putString("adventure-key",location.key.digest)
+        }
         super.onSaveInstanceState(outState)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        adventureSlot=savedInstanceState?.getInt("adventure-slot",-1)?.takeIf { it in -1 until AdventureLibrary.SLOT_COUNT } ?: -1
+        val savedSlot=savedInstanceState?.getInt("adventure-slot",-1) ?: -1
+        val savedKey=savedInstanceState?.getString("adventure-key")
+        val key=BuiltInAdventures.definitions.map(AdventureKey::of).firstOrNull { it.digest==savedKey }
+        if(key!=null&&savedSlot in 0 until AdventureLibrary.SLOT_COUNT) adventureLocation=AdventureLocation(key,savedSlot)
         enableEdgeToEdge()
         recoverAndLoad()
         setContent {
@@ -457,12 +466,12 @@ class MainActivity : ComponentActivity() {
                                 dismissButton={TextButton(onClick={confirmRestore=false}) { Text("Cancel") }})
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                         } else if (adventureOpen) {
-                            BackHandler { if(!adventureBusy) { if(adventureSlot>=0) loadAdventure(-1) else adventureOpen=false } }
-                            if(adventureSlot<0) AdventureLibraryScreen(adventureEntries,adventureBusy,active,adventureMessage,
-                                onBegin={adventureCommand(null)},onSelect={loadAdventure(it)},onReload={loadAdventure(-1)},onBack={adventureOpen=false})
-                            else AdventureScreen(adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
+                            BackHandler { if(!adventureBusy) { if(adventureLocation!=null) loadAdventure(null) else adventureOpen=false } }
+                            if(adventureLocation==null) AdventureLibraryScreen(adventureEntries,adventureBusy,active,adventureMessage,
+                                onBegin={adventureCommand(null,it)},onSelect={loadAdventure(it)},onReload={loadAdventure(null)},onBack={adventureOpen=false})
+                            else AdventureScreen(BuiltInAdventures.definition(adventureLocation!!.key),adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
                                 onStart={},onChoice={adventureCommand(it)},onReload={loadAdventure()},
-                                onBack={loadAdventure(-1)})
+                                onBack={loadAdventure(null)})
                         } else if (countersOpen) {
                             CounterScreen(board,active,boardWritable,boardBusy,::changeBoard) { countersOpen=false }
                         } else if (trayOpen) {
