@@ -29,6 +29,8 @@ jobs:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Verify authoring contract consistency
+        run: python scripts/verify_authoring_contract.py
       - run: gradle --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
       - run: python scripts/verify_tests.py core/build/test-results/test 97
       - run: python scripts/verify_tests.py app/build/test-results/testDebugUnitTest 8
