@@ -214,6 +214,36 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
         }
     }
+    private var pendingAdventureExport:ValidatedAdventure?=null
+    private val adventureExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val definition=pendingAdventureExport
+        pendingAdventureExport=null
+        if(uri==null||definition==null) {
+            adventureBusy=false
+            importNotice="Adventure export cancelled. No records changed."
+        } else {
+            val resolver=applicationContext.contentResolver
+            ProgressOwner.worker.execute {
+                val verified=AdventureDocument.writeAndVerify(definition,
+                    {resolver.openOutputStream(uri,"wt")},{resolver.openInputStream(uri)})
+                main.post { if(!isDestroyed) {
+                    adventureBusy=false
+                    importNotice=if(verified) "Adventure definition exported and verified." else "Adventure export could not be verified. Do not rely on this file."
+                } }
+            }
+        }
+    }
+    private fun chooseAdventureExport(key:AdventureKey) {
+        if(!active||!recoveryReady||adventureBusy||importPreview!=null)return
+        val definition=adventureDefinitions.firstOrNull { AdventureKey.of(it)==key }?:return
+        pendingAdventureExport=definition
+        adventureBusy=true
+        importNotice="Exporting definition only. Saved journeys are not included."
+        try { adventureExportPicker.launch(key.id+"-r"+key.revision+".json") }
+        catch(_:Exception) {
+            pendingAdventureExport=null;adventureBusy=false;importNotice="Unable to open export destination."
+        }
+    }
     private var registryReadable by mutableStateOf(false)
     private fun cancelAdventurePreview() {
         importPreview=null;importWarnings=emptyList();importNotice="Import cancelled. No records changed."
@@ -569,7 +599,7 @@ class MainActivity : ComponentActivity() {
                             BackHandler { if(!adventureBusy) { if(importPreview!=null) cancelAdventurePreview() else if(adventureLocation!=null) loadAdventure(null) else adventureOpen=false } }
                             if(adventureLocation==null) {
                                 if(importPreview==null) AdventureLibraryScreen(adventureDefinitions,adventureEntries,adventureBusy,active,adventureMessage,
-                                    onBegin={adventureCommand(null,it)},onSelect={loadAdventure(it)},onReload={loadAdventure(null)},onBack={adventureOpen=false})
+                                    onBegin={adventureCommand(null,it)},onSelect={loadAdventure(it)},onExport=::chooseAdventureExport,onReload={loadAdventure(null)},onBack={adventureOpen=false})
                                 if(!registryReadable&&!adventureBusy) Text("Imported adventure registry unavailable. Existing records protected. Reload journeys to retry.")
                                 if(importPreview==null) OutlinedButton(onClick=::chooseAdventureImport,
                                     enabled=active&&!adventureBusy&&registryReadable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("import-adventure")) { Text("Import adventure") }

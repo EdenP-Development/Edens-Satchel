@@ -31,7 +31,7 @@ jobs:
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - run: gradle --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
       - run: python scripts/verify_tests.py core/build/test-results/test 96
-      - run: python scripts/verify_tests.py app/build/test-results/testDebugUnitTest 5
+      - run: python scripts/verify_tests.py app/build/test-results/testDebugUnitTest 8
       - name: Verify exact packaged dice audio
         run: python ../tools/audio/verify_apk_audio.py app/build/outputs/apk/debug/app-debug.apk
   emulator:

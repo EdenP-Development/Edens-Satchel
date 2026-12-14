@@ -70,7 +70,7 @@ internal fun AdventureScreen(adventure:ValidatedAdventure,run:AdventureRun?,stat
 
 @Composable
 internal fun AdventureLibraryScreen(definitions:List<ValidatedAdventure>,entries:List<CatalogJourney>,busy:Boolean,active:Boolean,message:String,
-    onBegin:(AdventureKey)->Unit,onSelect:(AdventureLocation)->Unit,onReload:()->Unit,onBack:()->Unit) {
+    onBegin:(AdventureKey)->Unit,onSelect:(AdventureLocation)->Unit,onExport:(AdventureKey)->Unit,onReload:()->Unit,onBack:()->Unit) {
     OutlinedButton(onClick=onBack,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
     Text("My Adventures",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
     if(busy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
@@ -106,6 +106,10 @@ internal fun AdventureLibraryScreen(definitions:List<ValidatedAdventure>,entries
                 Text(if(!lantern) "Begin "+adventure.definition.title.removePrefix("The ")+(if(breakfast) "" else " · revision "+key.revision) else if(group.all { it.status==ReadStatus.EMPTY }) "Begin adventure" else "Begin another journey")
             }
         } else if(!busy) Text("No empty journey slots available.")
+        OutlinedButton(onClick={onExport(key)},enabled=active&&!busy,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-definition-"+key.digest)) {
+            Text("Export "+adventure.definition.title+" · revision "+key.revision)
+        }
         HorizontalDivider()
     }
     OutlinedButton(onClick=onReload,enabled=active&&!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Reload journeys") }
