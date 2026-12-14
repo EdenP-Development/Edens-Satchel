@@ -259,6 +259,7 @@ try:
     launch()
     node("Preferences ready.")
     scroll_tap("Adventure preview")
+    scroll_tap("Open journey 1")
     node("The Old Bridge")
     scroll_to("Lantern: 1")
     if adventure_record()!=before: raise RuntimeError("Adventure changed on restart")

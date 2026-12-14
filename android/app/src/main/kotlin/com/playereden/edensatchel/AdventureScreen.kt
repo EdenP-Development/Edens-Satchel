@@ -29,7 +29,7 @@ internal object PreviewAdventure {
 @Composable
 internal fun AdventureScreen(run:AdventureRun?,status:ReadStatus,busy:Boolean,active:Boolean,message:String,
     onStart:()->Unit,onChoice:(AdventureChoice)->Unit,onReload:()->Unit,onBack:()->Unit) {
-    OutlinedButton(onClick=onBack,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
+    OutlinedButton(onClick=onBack,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to adventures") }
     Text("The Lantern Road",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
     Text("Adventure preview",color=MaterialTheme.colorScheme.primary)
     if(busy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
@@ -65,4 +65,37 @@ internal fun AdventureScreen(run:AdventureRun?,status:ReadStatus,busy:Boolean,ac
         }
         if(choices.isEmpty()) Text("No choices currently available.")
     }
+}
+
+@Composable
+internal fun AdventureLibraryScreen(entries:List<AdventureLibrary.Entry>,busy:Boolean,active:Boolean,message:String,
+    onBegin:()->Unit,onSelect:(Int)->Unit,onReload:()->Unit,onBack:()->Unit) {
+    OutlinedButton(onClick=onBack,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Back to Satchel") }
+    Text("My Adventures",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics { heading() })
+    Text("The Lantern Road",color=MaterialTheme.colorScheme.primary)
+    if(busy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+    Text(message,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+    entries.filter { it.status!=ReadStatus.EMPTY }.forEach { entry ->
+        val run=entry.run
+        val scene=run?.let { saved -> PreviewAdventure.definition.definition.scenes.firstOrNull { it.id==saved.sceneId } }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Journey "+(entry.slot+1),style=MaterialTheme.typography.titleMedium)
+                if(run!=null&&scene!=null&&entry.status==ReadStatus.OK) {
+                    Text(scene.title)
+                    Text(if(scene.ending) "Completed" else "In progress",color=MaterialTheme.colorScheme.primary)
+                    OutlinedButton(onClick={onSelect(entry.slot)},enabled=active&&!busy,
+                        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("resume-adventure-"+entry.slot)) {
+                        Text("Open journey "+(entry.slot+1))
+                    }
+                } else Text("Unavailable. Existing save protected.")
+            }
+        }
+    }
+    if(entries.any { it.status==ReadStatus.EMPTY }) {
+        Button(onClick=onBegin,enabled=active&&!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("start-adventure")) {
+            Text(if(entries.all { it.status==ReadStatus.EMPTY }) "Begin adventure" else "Begin another journey")
+        }
+    } else if(!busy) Text("No empty journey slots available.")
+    OutlinedButton(onClick=onReload,enabled=active&&!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Reload journeys") }
 }
