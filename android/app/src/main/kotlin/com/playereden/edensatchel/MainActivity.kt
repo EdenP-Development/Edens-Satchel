@@ -33,6 +33,9 @@ private object ProgressOwner {
     private var store: LocalStore<Counter>? = null
     private var counters: LocalStore<CounterBoard>? = null
     fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
+    private var creative: LocalStore<CreativeCollection>? = null
+    fun creative(directory:File):LocalStore<CreativeCollection> = creative ?: LocalStore(
+        AtomicRecordBackend(File(directory,"creative.record")),1,CreativeCollectionCodec,{CreativeCollection()},{true},524288).also { creative=it }
     private var encounter: LocalStore<Encounter>? = null
     fun encounter(directory:File):LocalStore<Encounter> = encounter ?: LocalStore(
         AtomicRecordBackend(File(directory,"encounter.record")),1,EncounterCodec,{Encounter()},{true}).also { encounter=it }
@@ -199,6 +202,40 @@ class MainActivity : ComponentActivity() {
             val result=store.write(value)
             val after=store.read()
             main.post { if(!isDestroyed) { board=after.value;boardWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;boardBusy=false } }
+        }
+    }
+    private var creative by mutableStateOf(CreativeCollection())
+    private var creativeBusy by mutableStateOf(true)
+    private var creativeWritable by mutableStateOf(false)
+    private var creativeNotice by mutableStateOf("")
+    private fun loadCreative() {
+        creativeBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val result=ProgressOwner.creative(directory).read()
+            main.post { if(!isDestroyed) {
+                creative=result.value
+                creativeWritable=result.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                creativeBusy=false
+                creativeNotice=if(creativeWritable) "Collection ready." else "Collection storage unavailable. Existing records protected."
+            } }
+        }
+    }
+    private fun changeCreative(value:CreativeCollection) {
+        if(!recoveryReady||!active||creativeBusy||!creativeWritable)return
+        creativeBusy=true
+        val directory=filesDir
+        ProgressOwner.worker.execute {
+            val store=ProgressOwner.creative(directory)
+            val result=store.write(value)
+            val after=store.read()
+            main.post { if(!isDestroyed) {
+                creative=after.value
+                creativeWritable=after.status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
+                creativeBusy=false
+                creativeNotice=if(result==WriteStatus.OK&&after.status==ReadStatus.OK&&after.value==value)
+                    "Collection saved locally." else "Collection save not confirmed. Review before retrying."
+            } }
         }
     }
     private var encounter by mutableStateOf(Encounter())
@@ -630,6 +667,7 @@ class MainActivity : ComponentActivity() {
                         loadCharacters()
                         loadInventory()
                         loadEncounter()
+                        loadCreative()
                         loadHistory()
                         loadAdventure()
                     }
@@ -657,6 +695,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        var creativeOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var encounterOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var inventoryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var charactersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -685,7 +724,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Format version 1")
                                 }
                             }
-                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record, adventures, characters, inventory and encounters are not included.")
+                            Text("Backups are not encrypted. Choose a location you trust. The starter demonstration record, adventures, characters, inventory, encounters and creative collection are not included.")
                             Button(onClick=::chooseExport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy&&boardWritable&&historyWritable&&prefsWritable,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-backup")) { Text("Export Satchel") }
                             OutlinedButton(onClick=::chooseImport,enabled=active&&!backupBusy&&pendingImport==null&&!boardBusy&&!historyBusy&&!prefsBusy,
@@ -745,6 +784,8 @@ class MainActivity : ComponentActivity() {
                             } else AdventureScreen(adventureDefinitions.first { AdventureKey.of(it)==adventureLocation!!.key },adventureRun,adventureStatus,adventureBusy,active,adventureMessage,
                                 onStart={},onChoice={adventureCommand(it)},onReload={loadAdventure()},
                                 onBack={loadAdventure(null)})
+                        } else if (creativeOpen) {
+                            CreativeCollectionScreen(creative,active,creativeWritable,creativeBusy,creativeNotice,::changeCreative,::loadCreative) { creativeOpen=false }
                         } else if (encounterOpen) {
                             EncounterScreen(encounter,active,encounterWritable,encounterBusy,encounterNotice,::changeEncounter,::loadEncounter) { encounterOpen=false }
                         } else if (inventoryOpen) {
@@ -766,6 +807,7 @@ class MainActivity : ComponentActivity() {
                         Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
                         Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
                         Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
+                        Button(onClick={creativeOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-creative")) { Text("Creative collection") }
                         Button(onClick={encounterOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-encounter")) { Text("Initiative tracker") }
                         Button(onClick={inventoryOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-inventory")) { Text("Inventory") }
                         Button(onClick={charactersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-characters")) { Text("Character library") }
