@@ -26,6 +26,14 @@ class CharacterLibraryTest {
         assertTrue(runCatching { CharacterLibraryCodec.decode("1\n1:QQ==::") }.isFailure)
         assertTrue(runCatching { CharacterLibrary().update(CharacterSheet(9, "Unknown")) }.isFailure)
     }
+    @Test fun deletionDoesNotReuseIdentity() {
+        val library=CharacterLibrary().add("A").add("B")
+        val next=library.remove(1).add("C")
+        assertEquals(listOf(2L,3L),next.entries.map { it.id })
+        assertEquals(4L,next.nextId)
+        assertEquals(next,CharacterLibraryCodec.decode(CharacterLibraryCodec.encode(next)))
+        assertTrue(runCatching { next.remove(1) }.isFailure)
+    }
     @Test fun storageRoundtripAndCorruptProtection() {
         class Backend(var bytes: ByteArray? = null) : RecordBackend {
             override fun read(maxBytes: Int) = bytes

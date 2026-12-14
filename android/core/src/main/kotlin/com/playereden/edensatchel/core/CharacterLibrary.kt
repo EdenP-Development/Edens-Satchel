@@ -39,6 +39,10 @@ data class CharacterLibrary(val nextId: Long = 1, val entries: List<CharacterShe
         require(entries.size < 32 && nextId < Long.MAX_VALUE)
         return copy(nextId = nextId + 1, entries = entries + CharacterSheet(nextId, name.trim()))
     }
+    fun remove(id: Long): CharacterLibrary {
+        require(entries.any { it.id == id })
+        return copy(entries=entries.filterNot { it.id==id })
+    }
     fun update(sheet: CharacterSheet): CharacterLibrary {
         require(entries.any { it.id == sheet.id })
         return copy(entries = entries.map { if (it.id == sheet.id) sheet else it })
