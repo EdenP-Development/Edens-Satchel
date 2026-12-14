@@ -79,7 +79,9 @@ internal fun AdventureLibraryScreen(definitions:List<ValidatedAdventure>,entries
         val key=AdventureKey.of(adventure)
         val group=entries.filter { it.location.key==key }
         val lantern=key==BuiltInAdventures.lanternKey
+        val breakfast=key==AdventureKey.of(BuiltInAdventures.breakfast)
         Text(adventure.definition.title,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
+        if(!lantern&&!breakfast) Text("Revision "+key.revision+" · "+key.id)
         group.filter { it.status!=ReadStatus.EMPTY }.forEach { entry ->
             val run=entry.run
             val slot=entry.location.slot
@@ -91,8 +93,8 @@ internal fun AdventureLibraryScreen(definitions:List<ValidatedAdventure>,entries
                         Text(scene.title)
                         Text(if(scene.ending) "Completed" else "In progress",color=MaterialTheme.colorScheme.primary)
                         OutlinedButton(onClick={onSelect(entry.location)},enabled=active&&!busy,
-                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(if(lantern) "resume-adventure-"+slot else if(key.id=="breakfast-war") "resume-breakfast-"+slot else "resume-"+key.digest+"-"+slot)) {
-                            Text(if(lantern) "Open journey "+(slot+1) else "Open "+adventure.definition.title.removePrefix("The ")+" journey "+(slot+1))
+                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(if(lantern) "resume-adventure-"+slot else if(breakfast) "resume-breakfast-"+slot else "resume-"+key.digest+"-"+slot)) {
+                            Text(if(lantern) "Open journey "+(slot+1) else "Open "+adventure.definition.title.removePrefix("The ")+" journey "+(slot+1)+(if(breakfast) "" else " · revision "+key.revision))
                         }
                     } else Text("Unavailable. Existing save protected.")
                 }
@@ -101,7 +103,7 @@ internal fun AdventureLibraryScreen(definitions:List<ValidatedAdventure>,entries
         if(group.any { it.status==ReadStatus.EMPTY }) {
             Button(onClick={onBegin(key)},enabled=active&&!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)
                 .testTag(if(lantern) "start-adventure" else if(key.id=="breakfast-war") "start-breakfast" else "start-"+key.digest)) {
-                Text(if(!lantern) "Begin "+adventure.definition.title.removePrefix("The ") else if(group.all { it.status==ReadStatus.EMPTY }) "Begin adventure" else "Begin another journey")
+                Text(if(!lantern) "Begin "+adventure.definition.title.removePrefix("The ")+(if(breakfast) "" else " · revision "+key.revision) else if(group.all { it.status==ReadStatus.EMPTY }) "Begin adventure" else "Begin another journey")
             }
         } else if(!busy) Text("No empty journey slots available.")
         HorizontalDivider()

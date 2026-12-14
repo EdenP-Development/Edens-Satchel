@@ -214,6 +214,15 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { history=after.value;historyWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;historyBusy=false } }
         }
     }
+    private var registryReadable by mutableStateOf(false)
+    private fun cancelAdventurePreview() {
+        importPreview=null;importWarnings=emptyList();importNotice="Import cancelled. No records changed."
+    }
+    private fun chooseAdventureImport() {
+        if(!active||!recoveryReady||adventureBusy||!registryReadable||importPreview!=null)return
+        try { adventurePicker.launch(arrayOf("application/json","text/plain","application/octet-stream")) }
+        catch(_:Exception) { importNotice="Unable to open file selection." }
+    }
     private var adventureDefinitions by mutableStateOf(BuiltInAdventures.definitions)
     private var importPreview by mutableStateOf<AdventurePreview?>(null)
     private var importNotice by mutableStateOf("")
@@ -221,10 +230,10 @@ class MainActivity : ComponentActivity() {
     private var restoreAdventureDigest:String?=null
     private var restoreAdventureSlot=-1
     private val adventurePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if(uri!=null) previewAdventure(uri)
+        if(uri!=null) previewAdventure(uri) else importNotice="Import cancelled. No records changed."
     }
     private fun previewAdventure(uri:Uri) {
-        if(adventureBusy)return
+        if(adventureBusy||!recoveryReady||!registryReadable)return
         adventureBusy=true;importPreview=null;importNotice="Reading adventure…";importWarnings=emptyList()
         val directory=filesDir
         ProgressOwner.worker.execute {
@@ -235,6 +244,7 @@ class MainActivity : ComponentActivity() {
                     while(true) {
                         val count=input.read(buffer)
                         if(count<0)break
+                        if(count==0)error("File read made no progress")
                         if(out.size()+count>AdventureImport.MAX_BYTES) error("File too large")
                         out.write(buffer,0,count)
                     }
@@ -256,15 +266,17 @@ class MainActivity : ComponentActivity() {
     }
     private fun installAdventure() {
         val preview=importPreview?:return
-        if(adventureBusy||!active)return
+        if(adventureBusy||!active||!recoveryReady||!registryReadable)return
         adventureBusy=true
         val directory=filesDir
         ProgressOwner.worker.execute {
             val result=ProgressOwner.registry(directory).install(preview)
             val catalog=ProgressOwner.refreshAdventures(directory)
+            val readable=ProgressOwner.registry(directory).read().status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
             val definitions=catalog.definitions().map { it.definition }
             val entries=catalog.journeys()
             main.post { if(!isDestroyed) {
+                registryReadable=readable
                 adventureDefinitions=definitions
                 publishAdventures(entries,null)
                 importPreview=null;importWarnings=emptyList()
@@ -288,10 +300,10 @@ class MainActivity : ComponentActivity() {
     private var adventureMessage by mutableStateOf("")
     private fun publishAdventures(entries:List<CatalogJourney>,location:AdventureLocation?) {
         adventureEntries=entries
-        adventureLocation=location
         val selected=entries.firstOrNull { it.location==location }
+        adventureLocation=selected?.location
         adventureRun=selected?.run
-        adventureStatus=selected?.status ?: ReadStatus.EMPTY
+        adventureStatus=selected?.status ?: if(location==null) ReadStatus.EMPTY else ReadStatus.UNAVAILABLE
         adventureBusy=false
         adventureMessage=when(adventureStatus) {
             ReadStatus.EMPTY -> "Ready to begin."
@@ -304,22 +316,26 @@ class MainActivity : ComponentActivity() {
         val directory=filesDir
         ProgressOwner.worker.execute {
             val catalog=ProgressOwner.refreshAdventures(directory)
+            val readable=ProgressOwner.registry(directory).read().status in setOf(ReadStatus.OK,ReadStatus.EMPTY)
             val definitions=catalog.definitions().map { it.definition }
             val entries=catalog.journeys()
             main.post { if(!isDestroyed) {
+                registryReadable=readable
                 adventureDefinitions=definitions
                 val restored=restoreAdventureDigest?.let { digest ->
                     definitions.map(AdventureKey::of).firstOrNull { it.digest==digest }?.let { key ->
                         if(restoreAdventureSlot in 0 until AdventureLibrary.SLOT_COUNT) AdventureLocation(key,restoreAdventureSlot) else null
                     }
                 }
+                val missing=restoreAdventureDigest!=null&&restored==null
                 restoreAdventureDigest=null
                 publishAdventures(entries,restored?:location)
+                if(missing) adventureMessage="Saved adventure unavailable. Existing records protected."
             } }
         }
     }
     private fun adventureCommand(choice: AdventureChoice?,key:AdventureKey=BuiltInAdventures.lanternKey) {
-        if(!active||!recoveryReady||adventureBusy) return
+        if(!active||!recoveryReady||adventureBusy||importPreview!=null) return
         val current=adventureRun
         val location=adventureLocation
         if(choice==null&&location!=null) return
@@ -550,12 +566,13 @@ class MainActivity : ComponentActivity() {
                                 dismissButton={TextButton(onClick={confirmRestore=false}) { Text("Cancel") }})
                             if(backupMessage.isNotEmpty()) Text(backupMessage,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                         } else if (adventureOpen) {
-                            BackHandler { if(!adventureBusy) { if(adventureLocation!=null) loadAdventure(null) else adventureOpen=false } }
+                            BackHandler { if(!adventureBusy) { if(importPreview!=null) cancelAdventurePreview() else if(adventureLocation!=null) loadAdventure(null) else adventureOpen=false } }
                             if(adventureLocation==null) {
-                                AdventureLibraryScreen(adventureDefinitions,adventureEntries,adventureBusy,active,adventureMessage,
+                                if(importPreview==null) AdventureLibraryScreen(adventureDefinitions,adventureEntries,adventureBusy,active,adventureMessage,
                                     onBegin={adventureCommand(null,it)},onSelect={loadAdventure(it)},onReload={loadAdventure(null)},onBack={adventureOpen=false})
-                                OutlinedButton(onClick={adventurePicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))},
-                                    enabled=active&&!adventureBusy&&importPreview==null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("import-adventure")) { Text("Import adventure") }
+                                if(!registryReadable&&!adventureBusy) Text("Imported adventure registry unavailable. Existing records protected. Reload journeys to retry.")
+                                if(importPreview==null) OutlinedButton(onClick=::chooseAdventureImport,
+                                    enabled=active&&!adventureBusy&&registryReadable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("import-adventure")) { Text("Import adventure") }
                                 if(importNotice.isNotEmpty()) Text(importNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                                 importWarnings.forEach { Text(it.code+" "+it.path) }
                                 importPreview?.let { preview ->
@@ -568,8 +585,8 @@ class MainActivity : ComponentActivity() {
                                             Text("Choices: "+d.scenes.sumOf { it.choices.size })
                                             Text("Item types: "+d.items.size+" · Flags: "+d.flags.size)
                                             Text("Structure validated. Story quality and playability are not guaranteed.")
-                                            Button(onClick=::installAdventure,enabled=active&&!adventureBusy,modifier=Modifier.testTag("confirm-adventure-import")) { Text("Add to my adventures") }
-                                            OutlinedButton(onClick={importPreview=null;importWarnings=emptyList();importNotice="Import cancelled. No records changed."},enabled=!adventureBusy) { Text("Cancel import") }
+                                            Button(onClick=::installAdventure,enabled=active&&!adventureBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("confirm-adventure-import")) { Text("Add to my adventures") }
+                                            OutlinedButton(onClick=::cancelAdventurePreview,enabled=!adventureBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("cancel-adventure-import")) { Text("Cancel import") }
                                         }
                                     }
                                 }
