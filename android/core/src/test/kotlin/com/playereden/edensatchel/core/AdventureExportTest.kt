@@ -25,7 +25,7 @@ class AdventureExportTest {
         assertArrayEquals(bytes,AdventureExport.encode(restored))
     }
     @Test fun rejectsMalformedUnicodeInsteadOfReplacingCharacters() {
-        assertTrue(runCatching { AdventureExport.encode(fixture(title="\uD800")) }.isFailure)
+        assertTrue(runCatching { fixture(title="\uD800") }.isFailure)
     }
     @Test fun rejectsExchangeOversizeWithoutTruncation() {
         val d=fixture().definition

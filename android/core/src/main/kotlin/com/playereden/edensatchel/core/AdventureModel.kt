@@ -31,7 +31,7 @@ class ValidatedAdventure private constructor(val definition: AdventureDefinition
             fun warn(code:String,path:String) { diagnostics.add(AdventureDiagnostic(code,path,true)) }
             fun id(value:String,path:String) { if(!value.matches(Regex("[a-z0-9_-]{1,64}"))) error("E_ID",path) }
             fun text(value:String,max:Int,path:String) {
-                if(value.isBlank()||value.length>max||value.any { it.isISOControl() && it!='\n' && it!='\t' }) error("E_TEXT",path)
+                if(!Charsets.UTF_8.newEncoder().canEncode(value)||value.isBlank()||value.length>max||value.any { it.isISOControl() && it!='\n' && it!='\t' }) error("E_TEXT",path)
             }
             if(input.format!=1) error("E_FORMAT","/format")
             if(input.revision<=0) error("E_REVISION","/revision")

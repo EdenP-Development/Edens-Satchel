@@ -440,12 +440,41 @@ try:
     if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other or exact_records()!=tools_before_export:
         raise RuntimeError("Export roundtrip modified private records")
     print("ADVENTURE_EXPORT_ROUNDTRIP PASS: actual provider export, canonical bytes, definition-only content, duplicate reimport and exact private record preservation",flush=True)
+    # Offline authoring kit: actual navigation, provider export and independent
+    # exact-byte comparison against the checked-in authoritative documents.
+    scroll_tap("Adventure authoring kit")
+    scroll_to("Export complete authoring kit")
+    scroll_tap("Export complete authoring kit")
+    picker_save()
+    scroll_to("Authoring kit exported and verified.")
+    kit_name="Eden-Satchel-Authoring-v1.txt"
+    kit_paths=shell("find","/sdcard/Download","/sdcard/Documents","-type","f","-name",kit_name).splitlines()
+    if len(kit_paths)!=1: raise RuntimeError("Expected one local authoring kit: "+repr(kit_paths))
+    kit_paths_expected=[
+        "authoring/README.md","authoring/GENERATE.md","authoring/REPAIR.md",
+        "docs/ADVENTURE_EXCHANGE_V1.md","authoring/adventure-v1.schema.json",
+        "examples/adventures/lost-coin.json","examples/adventures/bridge-bell.json"
+    ]
+    repository=Path(__file__).resolve().parents[2]
+    expected_kit=("Eden's Satchel — Adventure Authoring Kit v1\n"
+        "Reference resources follow. Use the generation or repair instructions as appropriate. Return only the adventure JSON, not this bundle. No player data is included.\n")
+    for path in kit_paths_expected:
+        expected_kit+="\n===== BEGIN "+path+" =====\n"+(repository/path).read_bytes().decode("utf-8")+"\n===== END "+path+" =====\n"
+    if adb("exec-out","cat",kit_paths[0])!=expected_kit.encode("utf-8"):
+        raise RuntimeError("Portable authoring kit differs from authoritative source")
+    scroll_tap("The Bridge Bell example")
+    scroll_to("Copy selected resource")
+    scroll_tap("Back to adventures")
+    scroll_to("My Adventures")
+    if registry_bytes()!=installed or imported_record()!=imported or adventure_record()!=original_journey or second_record()!=other or exact_records()!=tools_before_export:
+        raise RuntimeError("Authoring kit modified private records")
+    print("AUTHORING_KIT_EXPORT PASS: actual picker, seven exact source documents, native navigation and private record preservation",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise
 finally:
     # Preserve the primary error even if cleanup fails.
-    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json","/sdcard/Download/lost-coin-r1.json","/sdcard/Documents/lost-coin-r1.json")]:
+    for args in [("am","force-stop",PACKAGE),("pm","clear",PACKAGE),("rm","-f","/sdcard/eden-starter-window.xml","/sdcard/Download/eden-ci-lost-coin.json","/sdcard/Download/eden-ci-conflicting-coin.json","/sdcard/Download/lost-coin-r1.json","/sdcard/Documents/lost-coin-r1.json","/sdcard/Download/Eden-Satchel-Authoring-v1.txt","/sdcard/Documents/Eden-Satchel-Authoring-v1.txt")]:
         try:
             shell(*args)
         except (subprocess.SubprocessError, OSError) as exc:
