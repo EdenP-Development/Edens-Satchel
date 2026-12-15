@@ -176,10 +176,15 @@ try:
     def scroll_to(text):
         for attempt in range(24):
             if visible(text) is not None: return
+            # visible() already captured the current window; derive display
+            # orientation from that same hierarchy instead of guessing.
+            root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
             size=shell("wm","size")
             w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
+            if root.get("rotation") in ("1","3"): w,h=h,w
             start,end=(.78,.35) if attempt<12 else (.35,.78)
             shell("input","swipe",str(w//2),str(int(h*start)),str(w//2),str(int(h*end)),"350")
+        if visible(text) is not None: return
         raise RuntimeError("Scrollable text not found: "+text)
     def scroll_tap(text):
         scroll_to(text)
@@ -655,10 +660,16 @@ try:
             time.sleep(.5)
         else: raise RuntimeError("Picker landscape rotation not observed")
         select_import(image_name,None)
-        # The notice is transient and can disappear during Activity recreation.
-        # The actual draft attachment changes the control from Choose to Replace.
-        scroll_to("Replace image")
-        scroll_to("QA-Image-Asset")
+        # Wait for the actual app window, not a transient notice. wm size
+        # reports natural portrait dimensions even when the display is rotated.
+        # Return to portrait before using the portrait-oriented scroll helper.
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            if any(n.get("package")==PACKAGE for n in root.iter("node")): break
+            time.sleep(.5)
+        else: raise RuntimeError("Satchel did not resume after picker selection")
         shell("settings","put","system","user_rotation","0")
         deadline=time.monotonic()+20
         while time.monotonic()<deadline:
