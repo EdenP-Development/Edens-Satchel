@@ -42,6 +42,8 @@ jobs:
         run: python ../tools/audio/verify_apk_audio.py app/build/outputs/apk/debug/app-debug.apk
       - name: Verify exact packaged authoring resources
         run: python scripts/verify_authoring_assets.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify standalone startup artwork
+        run: python scripts/verify_startup_branding.py app/build/outputs/apk/debug/app-debug.apk
       - name: Prepare exact disposable APK handoff
         run: |
           mkdir -p "$RUNNER_TEMP/satchel-ci"

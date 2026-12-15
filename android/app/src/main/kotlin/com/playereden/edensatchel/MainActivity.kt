@@ -862,7 +862,10 @@ class MainActivity : ComponentActivity() {
                 drainCreativeImage()
             }
             MaterialTheme(colorScheme = SatchelColors) {
-                Scaffold { padding ->
+                var brandingVisible by remember { mutableStateOf(savedInstanceState == null && android.animation.ValueAnimator.areAnimatorsEnabled()) }
+                if (brandingVisible) {
+                    SatchelStartupBranding { brandingVisible = false }
+                } else Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var creativeOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
