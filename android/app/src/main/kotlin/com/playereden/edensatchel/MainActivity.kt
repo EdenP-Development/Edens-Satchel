@@ -32,6 +32,9 @@ private object ProgressOwner {
     val worker = Executors.newSingleThreadExecutor()
     // Main-thread-only operation state survives Activity recreation, not process death.
     var imageRequest by mutableStateOf<CreativeImageRequest<Uri>?>(null)
+    var cameraFile:File?=null
+    var cameraUri:Uri?=null
+    var cameraInitialized=false
     private var store: LocalStore<Counter>? = null
     private var counters: LocalStore<CounterBoard>? = null
     fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
@@ -113,7 +116,10 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         foreground.close()
-        if(isFinishing&&creativeImageOperation!=null) ProgressOwner.imageRequest=null
+        if(isFinishing&&creativeImageOperation!=null) {
+            if(creativeImageOperation?.phase!=ImageRequestPhase.PROCESSING) discardCameraCapture()
+            ProgressOwner.imageRequest=null
+        }
         super.onDestroy()
     }
     private fun loadPreferences() {
@@ -228,10 +234,42 @@ class MainActivity : ComponentActivity() {
         }
         // A result from a lost process or abandoned draft is deliberately ignored.
     }
+    private val creativeCamera=registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val operation=creativeImageOperation
+        val uri=ProgressOwner.cameraUri
+        if(operation!=null&&uri!=null&&operation.phase==ImageRequestPhase.PICKING) {
+            if(!success) discardCameraCapture()
+            ProgressOwner.imageRequest=operation.selected(operation.id,if(success) uri else null)
+            drainCreativeImage()
+        }
+    }
+    private fun discardCameraCapture() {
+        val file=ProgressOwner.cameraFile
+        ProgressOwner.cameraFile=null
+        ProgressOwner.cameraUri=null
+        if(file!=null) CreativeCameraCapture(cacheDir).discard(file)
+    }
+    private fun captureCreativeImage(draftId:String) {
+        if(draftId.isBlank()||!active||!recoveryReady||!creativeWritable||creativeBusy||creativeImageBusy)return
+        val id=java.util.UUID.randomUUID().toString()
+        creativeImageId=id
+        creativeImageLastNotice=""
+        ProgressOwner.imageRequest=CreativeImageRequest<Uri>(id,draftId)
+        try {
+            val (file,uri)=CreativeCameraCapture(cacheDir).prepare(this)
+            ProgressOwner.cameraFile=file
+            ProgressOwner.cameraUri=uri
+            creativeCamera.launch(uri)
+        } catch(_:Exception) {
+            discardCameraCapture()
+            ProgressOwner.imageRequest=creativeImageOperation?.rejected(id,"Camera unavailable. Choose an image instead.")
+        }
+    }
     private fun drainCreativeImage() {
         val operation=creativeImageOperation?:return
         if(isDestroyed||!recoveryReady||creativeBusy)return
         if(!creativeWritable) {
+            discardCameraCapture()
             ProgressOwner.imageRequest=operation.rejected(operation.id,"Collection unavailable. Image not attached.")
             return
         }
@@ -241,12 +279,17 @@ class MainActivity : ComponentActivity() {
         val directory=filesDir
         val resolver=applicationContext.contentResolver
         val callback=main
+        val capture=ProgressOwner.cameraFile
+        val captureStore=CreativeCameraCapture(cacheDir)
+        ProgressOwner.cameraFile=null
+        ProgressOwner.cameraUri=null
         ProgressOwner.imageRequest=operation.started(id)
         ProgressOwner.worker.execute {
             val ref=runCatching {
                 val input=resolver.openInputStream(uri) ?: error("Image unavailable")
                 ProgressOwner.images(directory).importImage(input)
             }.getOrNull()
+            if(capture!=null) captureStore.discard(capture)
             callback.post {
                 // No Activity reference or draft mutation on completion.
                 // A superseded operation cannot publish into another request.
@@ -799,6 +842,10 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+        if(!ProgressOwner.cameraInitialized) {
+            CreativeCameraCapture(cacheDir).cleanOrphans()
+            ProgressOwner.cameraInitialized=true
+        }
         val imageId=savedInstanceState?.getString("creative-image-request")
         if(imageId!=null) {
             if(ProgressOwner.imageRequest?.id==imageId) creativeImageId=imageId
@@ -909,7 +956,7 @@ class MainActivity : ComponentActivity() {
                                 onBack={loadAdventure(null)})
                         } else if (creativeOpen) {
                             CreativeCollectionScreen(creative,active,creativeWritable,creativeBusy,creativeNotice,::changeCreative,::loadCreative,
-                                creativeImageBusy,creativeImageNotice,creativeImageResult,::chooseCreativeImage,::consumeCreativeImage,::readCreativeThumbnail,
+                                creativeImageBusy,creativeImageNotice,creativeImageResult,::chooseCreativeImage,::captureCreativeImage,::consumeCreativeImage,::readCreativeThumbnail,
                                 playerPresets,presetsBusy,presetsWritable,presetsNotice,::changePresets,::loadPresets) { creativeOpen=false }
                         } else if (encounterOpen) {
                             EncounterScreen(encounter,active,encounterWritable,encounterBusy,encounterNotice,::changeEncounter,::loadEncounter) { encounterOpen=false }

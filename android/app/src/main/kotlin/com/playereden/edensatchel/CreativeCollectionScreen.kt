@@ -27,7 +27,7 @@ private fun CreativeKind.label():String=when(this) {
 internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boolean,writable:Boolean,busy:Boolean,notice:String,
     onChange:(CreativeCollection)->Unit,onReload:()->Unit,
     imageBusy:Boolean,imageNotice:String,imageResult:CreativeImageAttachment?,
-    onChooseImage:(String)->Unit,onConsumeImage:(String)->Unit,
+    onChooseImage:(String)->Unit,onCaptureImage:(String)->Unit,onConsumeImage:(String)->Unit,
     onThumbnail:(CreativeImageRef,(android.graphics.Bitmap?)->Unit)->Unit,
     playerPresets:PlayerPresets,presetsBusy:Boolean,presetsWritable:Boolean,presetsNotice:String,
     onPresetsChange:(PlayerPresets)->Unit,onPresetsReload:()->Unit,onBack:()->Unit) {
@@ -131,6 +131,9 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         imageDigest?.let { CreativeThumbnail(CreativeImageRef(it),onThumbnail) }
         OutlinedButton(onClick={onChooseImage(draftId)},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("choose-creation-image")) {
             Text(if(imageDigest==null) "Choose image" else "Replace image")
+        }
+        OutlinedButton(onClick={onCaptureImage(draftId)},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("capture-creation-image")) {
+            Text("Take photo")
         }
         if(imageDigest!=null) TextButton(onClick={imageDigest=null},enabled=enabled,modifier=Modifier.heightIn(min=48.dp)) { Text("Detach image") }
         if(imageNotice.isNotEmpty()) Text(imageNotice,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
