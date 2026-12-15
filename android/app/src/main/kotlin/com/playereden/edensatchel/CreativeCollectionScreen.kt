@@ -26,13 +26,14 @@ private fun CreativeKind.label():String=when(this) {
 @Composable
 internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boolean,writable:Boolean,busy:Boolean,notice:String,
     onChange:(CreativeCollection)->Unit,onReload:()->Unit,
-    imageBusy:Boolean,imageNotice:String,imageResult:CreativeImageRef?,
-    onChooseImage:()->Unit,onConsumeImage:()->Unit,
+    imageBusy:Boolean,imageNotice:String,imageResult:CreativeImageAttachment?,
+    onChooseImage:(String)->Unit,onConsumeImage:(String)->Unit,
     onThumbnail:(CreativeImageRef,(android.graphics.Bitmap?)->Unit)->Unit,
     playerPresets:PlayerPresets,presetsBusy:Boolean,presetsWritable:Boolean,presetsNotice:String,
     onPresetsChange:(PlayerPresets)->Unit,onPresetsReload:()->Unit,onBack:()->Unit) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var draftId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
     var name by rememberSaveable { mutableStateOf("") }
     var kindName by rememberSaveable { mutableStateOf(CreativeKind.OTHER.name) }
     var notes by rememberSaveable { mutableStateOf("") }
@@ -60,10 +61,10 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
     var search by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     val enabled=active&&writable&&!busy&&!imageBusy
-    LaunchedEffect(imageResult,editing) {
+    LaunchedEffect(imageResult,editing,draftId) {
         if(imageResult!=null) {
-            if(editing) imageDigest=imageResult.sha256
-            onConsumeImage()
+            if(editing&&draftId==imageResult.draftId) imageDigest=imageResult.ref.sha256
+            onConsumeImage(imageResult.requestId)
         }
     }
     fun candidate(id:Long):CreativeAsset?=runCatching {
@@ -77,6 +78,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         }
     }
     fun start(asset:CreativeAsset?) {
+        draftId=java.util.UUID.randomUUID().toString()
         selected=asset?.id;name=asset?.name.orEmpty();kindName=(asset?.kind?:CreativeKind.OTHER).name
         notes=asset?.notes.orEmpty();imageDigest=asset?.image?.sha256
         properties=asset?.properties.orEmpty().map { it.label to it.value };editing=true
@@ -127,7 +129,7 @@ internal fun CreativeCollectionScreen(collection:CreativeCollection,active:Boole
         }
         OutlinedTextField(notes,{notes=it.take(512)},label={Text("Notes")},enabled=enabled,modifier=Modifier.fillMaxWidth().testTag("creation-notes"))
         imageDigest?.let { CreativeThumbnail(CreativeImageRef(it),onThumbnail) }
-        OutlinedButton(onClick=onChooseImage,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("choose-creation-image")) {
+        OutlinedButton(onClick={onChooseImage(draftId)},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("choose-creation-image")) {
             Text(if(imageDigest==null) "Choose image" else "Replace image")
         }
         if(imageDigest!=null) TextButton(onClick={imageDigest=null},enabled=enabled,modifier=Modifier.heightIn(min=48.dp)) { Text("Detach image") }

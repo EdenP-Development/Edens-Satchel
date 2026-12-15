@@ -30,6 +30,8 @@ import java.util.concurrent.Executors
 // Activity recreation does not cancel an already accepted write.
 private object ProgressOwner {
     val worker = Executors.newSingleThreadExecutor()
+    // Main-thread-only operation state survives Activity recreation, not process death.
+    var imageRequest by mutableStateOf<CreativeImageRequest<Uri>?>(null)
     private var store: LocalStore<Counter>? = null
     private var counters: LocalStore<CounterBoard>? = null
     fun board(directory: File): LocalStore<CounterBoard> = counters ?: LocalStore(AtomicRecordBackend(File(directory,"table-counters.record")),1,CounterBoardCodec,{CounterBoard()},{true}).also { counters=it }
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         foreground.close()
+        if(isFinishing&&creativeImageOperation!=null) ProgressOwner.imageRequest=null
         super.onDestroy()
     }
     private fun loadPreferences() {
@@ -210,46 +213,65 @@ class MainActivity : ComponentActivity() {
             main.post { if(!isDestroyed) { board=after.value;boardWritable=result==WriteStatus.OK&&after.status==ReadStatus.OK;boardBusy=false } }
         }
     }
-    private var creativeImageResult by mutableStateOf<CreativeImageRef?>(null)
-    private var creativeImageBusy by mutableStateOf(false)
-    private var creativeImageNotice by mutableStateOf("")
-    private var creativePickerPending=false
+    private var creativeImageId by mutableStateOf<String?>(null)
+    private var creativeImageLastNotice by mutableStateOf("")
+    private val creativeImageOperation get()=ProgressOwner.imageRequest?.takeIf { it.id==creativeImageId }
+    private val creativeImageBusy get()=creativeImageOperation?.busy==true
+    private val creativeImageNotice get()=creativeImageOperation?.notice?:creativeImageLastNotice
+    private val creativeImageResult get()=if(recoveryReady&&creativeWritable&&!creativeBusy)
+        creativeImageOperation?.attachment else null
     private val creativePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        creativePickerPending=false
-        if(uri==null) {
-            creativeImageBusy=false
-            creativeImageNotice="Image selection cancelled."
-        } else if(!recoveryReady||!creativeWritable) {
-            creativeImageBusy=false
-            creativeImageNotice="Collection unavailable. Image not imported."
-        } else {
-            creativeImageBusy=true
-            creativeImageNotice="Processing image locally…"
-            val directory=filesDir
-            val resolver=applicationContext.contentResolver
-            ProgressOwner.worker.execute {
-                val ref=runCatching {
-                    val input=resolver.openInputStream(uri) ?: error("Image unavailable")
-                    ProgressOwner.images(directory).importImage(input)
-                }.getOrNull()
-                main.post { if(!isDestroyed) {
-                    creativeImageResult=ref
-                    creativeImageBusy=false
-                    creativeImageNotice=if(ref==null) "Image could not be imported. Check format, size or available storage." else "Image ready. Save creation to attach it."
-                } }
+        val operation=creativeImageOperation
+        if(operation!=null) {
+            ProgressOwner.imageRequest=operation.selected(operation.id,uri)
+            drainCreativeImage()
+        }
+        // A result from a lost process or abandoned draft is deliberately ignored.
+    }
+    private fun drainCreativeImage() {
+        val operation=creativeImageOperation?:return
+        if(isDestroyed||!recoveryReady||creativeBusy)return
+        if(!creativeWritable) {
+            ProgressOwner.imageRequest=operation.rejected(operation.id,"Collection unavailable. Image not attached.")
+            return
+        }
+        if(operation.phase!=ImageRequestPhase.SELECTED)return
+        val uri=operation.source?:return
+        val id=operation.id
+        val directory=filesDir
+        val resolver=applicationContext.contentResolver
+        val callback=main
+        ProgressOwner.imageRequest=operation.started(id)
+        ProgressOwner.worker.execute {
+            val ref=runCatching {
+                val input=resolver.openInputStream(uri) ?: error("Image unavailable")
+                ProgressOwner.images(directory).importImage(input)
+            }.getOrNull()
+            callback.post {
+                // No Activity reference or draft mutation on completion.
+                // A superseded operation cannot publish into another request.
+                ProgressOwner.imageRequest=ProgressOwner.imageRequest?.completed(id,ref)
             }
         }
     }
-    private fun chooseCreativeImage() {
-        if(!active||!recoveryReady||!creativeWritable||creativeBusy||creativeImageBusy||creativePickerPending)return
-        creativeImageResult=null
-        creativeImageBusy=true
-        creativePickerPending=true
-        creativeImageNotice="Choose an image."
+    private fun chooseCreativeImage(draftId:String) {
+        if(draftId.isBlank()||!active||!recoveryReady||!creativeWritable||creativeBusy||creativeImageBusy)return
+        val id=java.util.UUID.randomUUID().toString()
+        creativeImageId=id
+        creativeImageLastNotice=""
+        ProgressOwner.imageRequest=CreativeImageRequest<Uri>(id,draftId)
         try { creativePicker.launch(arrayOf("image/jpeg","image/png","image/webp")) }
-        catch(_:Exception) { creativePickerPending=false;creativeImageBusy=false;creativeImageNotice="Image picker unavailable." }
+        catch(_:Exception) {
+            ProgressOwner.imageRequest=creativeImageOperation?.rejected(id,"Image picker unavailable.")
+        }
     }
-    private fun consumeCreativeImage() { creativeImageResult=null }
+    private fun consumeCreativeImage(requestId:String) {
+        val operation=creativeImageOperation?:return
+        if(operation.id!=requestId||operation.attachment==null)return
+        creativeImageLastNotice=operation.notice
+        ProgressOwner.imageRequest=null
+        creativeImageId=null
+    }
     private fun readCreativeThumbnail(ref:CreativeImageRef, callback:(android.graphics.Bitmap?)->Unit) {
         val directory=filesDir
         ProgressOwner.worker.execute {
@@ -768,6 +790,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun onSaveInstanceState(outState:Bundle) {
+        creativeImageId?.let { outState.putString("creative-image-request",it) }
         adventureLocation?.let { location ->
             outState.putInt("adventure-slot",location.slot)
             outState.putString("adventure-key",location.key.digest)
@@ -775,7 +798,12 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    super.onCreate(savedInstanceState)
+        val imageId=savedInstanceState?.getString("creative-image-request")
+        if(imageId!=null) {
+            if(ProgressOwner.imageRequest?.id==imageId) creativeImageId=imageId
+            else creativeImageLastNotice="Image selection interrupted. Choose image again."
+        }
         val savedSlot=savedInstanceState?.getInt("adventure-slot",-1) ?: -1
         val savedKey=savedInstanceState?.getString("adventure-key")
         restoreAdventureDigest=savedKey
@@ -783,6 +811,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         recoverAndLoad()
         setContent {
+            LaunchedEffect(creativeImageOperation,recoveryReady,creativeBusy,creativeWritable) {
+                drainCreativeImage()
+            }
             MaterialTheme(colorScheme = SatchelColors) {
                 Scaffold { padding ->
                     ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
