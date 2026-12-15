@@ -333,14 +333,14 @@ try:
             tree=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
             nodes=[n for n in tree.iter("node") if n.get("package","").endswith("documentsui")]
             for n in nodes:
-                if n.get("text")==name and n.get("enabled")=="true":
+                if (n.get("text")==name or (n.get("content-desc") or "").startswith(name+", ")) and n.get("enabled")=="true":
                     coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
                     if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
                         shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
                         return
             # Open the navigation drawer via its accessibility label, then Downloads.
             for label in ("Downloads","Show roots","Open navigation drawer"):
-                match=next((n for n in nodes if label in (n.get("text"),n.get("content-desc")) and n.get("enabled")=="true"),None)
+                match=next((n for n in nodes if label in (n.get("text"),n.get("content-desc")) and n.get("enabled")=="true" and (n.get("clickable")=="true" or label=="Downloads" and n.get("resource-id","").endswith(":id/title"))),None)
                 if match is not None:
                     coords=list(map(int,re.findall(r"\d+",match.get("bounds",""))))
                     if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
