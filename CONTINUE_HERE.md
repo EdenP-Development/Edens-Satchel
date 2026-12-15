@@ -149,3 +149,6 @@ Feature 7793365a69e530e343700181e8d1ccb755abed5a run 49474020181 both jobs green
 
 ## ES-D03H.26 — camera provider acceptance (2026-12-15)
 Feature fe37fa8584a5d550584b9ef8e8cc6a278d7ee25b, run 49619659841 both jobs green; 29 native zero failures/errors/skips, 22 integrated markers, minimum 176 regression tests. Synthetic JPEG via actual restricted FileProvider, normalized persistence after temporary deletion, unrelated files protected and orphan cleanup verified. External camera app and physical hardware remain unverified. Next simulated capture/cancel acceptance, preset restart/corruption, Spudacus branding and D03I/QA-SIGN. No signing or release.
+
+## ES-D03H.27 — simulated external camera accepted (2026-12-15)
+Feature 38a965f35849942ed618b7df48665c757eb55f64 run 49630887171 both jobs successful, 29 native zero failures/errors/skips, 24 integrated markers, minimum 200 combined checks. CREATIVE_CAMERA_CANCEL and CREATIVE_CAMERA_ROUNDTRIP passed with emulated rear camera, actual external camera UI, draft preservation, temporary cleanup, normalized digest/dimensions, exact restart and unrelated record protection. Physical camera and recreation during active processing remain unverified. Next preset process-restart/corruption acceptance, standalone Spudacus branding, D03I and QA-SIGN notification. No signing/release/merge.
