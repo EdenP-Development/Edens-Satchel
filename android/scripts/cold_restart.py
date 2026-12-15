@@ -655,12 +655,20 @@ try:
             time.sleep(.5)
         else: raise RuntimeError("Picker landscape rotation not observed")
         select_import(image_name,None)
-        scroll_to("Image ready. Save creation to attach it.")
-        scroll_to("QA-Image-Asset")
-        shell("settings","put","system","user_rotation","0")
+        # The notice is transient and can disappear during Activity recreation.
+        # The actual draft attachment changes the control from Choose to Replace.
         scroll_to("Replace image")
         scroll_to("QA-Image-Asset")
-        print("CREATIVE_PICKER_ROTATION PASS: actual provider rotated, original draft and selected image retained",flush=True)
+        shell("settings","put","system","user_rotation","0")
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            if root.get("rotation")=="0" and any(n.get("package")==PACKAGE for n in root.iter("node")): break
+            time.sleep(.5)
+        else: raise RuntimeError("Satchel portrait rotation not observed")
+        scroll_to("Replace image")
+        scroll_to("QA-Image-Asset")
     finally:
         for key,value in [("user_rotation",previous_rotation),("accelerometer_rotation",previous_auto)]:
             if value=="null": shell("settings","delete","system",key)
@@ -682,6 +690,7 @@ try:
     if hashlib.sha256(saved_image).hexdigest()!=digest or saved_image[:8]!=b"\x89PNG\r\n\x1a\n":
         raise RuntimeError("Stored image does not match digest or PNG signature")
     if struct.unpack(">II",saved_image[16:24])!=(32,16): raise RuntimeError("Unexpected normalized dimensions")
+    print("CREATIVE_PICKER_ROTATION PASS: actual provider rotated, original draft retained, saved image digest and dimensions verified",flush=True)
     def wait_preview():
         deadline=time.monotonic()+30
         while time.monotonic()<deadline:
