@@ -326,7 +326,7 @@ try:
             adb("push",str(local),fixture_dir+"/"+name)
     # Explicitly locate Downloads in the picker if the previous backup directory differs.
     def select_import(name,control="Import adventure"):
-        scroll_tap(control)
+        if control is not None: scroll_tap(control)
         deadline=time.monotonic()+30
         while time.monotonic()<deadline:
             shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
@@ -632,8 +632,40 @@ try:
     scroll_tap("Name")
     shell("input","text","QA-Image-Asset")
     shell("input","keyevent","4")
-    select_import(image_name,"Choose image")
-    scroll_to("Image ready. Save creation to attach it.")
+    # Real external picker rotation; draft and selected image must survive.
+    previous_rotation=shell("settings","get","system","user_rotation")
+    previous_auto=shell("settings","get","system","accelerometer_rotation")
+    try:
+        shell("settings","put","system","accelerometer_rotation","0")
+        shell("settings","put","system","user_rotation","0")
+        scroll_to("Choose image")
+        scroll_tap("Choose image")
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            nodes=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml")).iter("node")
+            if any(n.get("package","").endswith("documentsui") for n in nodes): break
+        else: raise RuntimeError("Image picker not opened")
+        shell("settings","put","system","user_rotation","1")
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            if root.get("rotation")=="1": break
+            time.sleep(.5)
+        else: raise RuntimeError("Picker landscape rotation not observed")
+        select_import(image_name,None)
+        scroll_to("Image ready. Save creation to attach it.")
+        scroll_to("QA-Image-Asset")
+        shell("settings","put","system","user_rotation","0")
+        scroll_to("Replace image")
+        scroll_to("QA-Image-Asset")
+        print("CREATIVE_PICKER_ROTATION PASS: actual provider rotated, original draft and selected image retained",flush=True)
+    finally:
+        for key,value in [("user_rotation",previous_rotation),("accelerometer_rotation",previous_auto)]:
+            if value=="null": shell("settings","delete","system",key)
+            else: shell("settings","put","system",key,value)
+
     scroll_tap("Save creation")
     scroll_to("Collection saved locally.")
     def creative_bytes():
