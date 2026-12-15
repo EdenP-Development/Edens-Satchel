@@ -2,6 +2,9 @@ package com.playereden.edensatchel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import java.io.ByteArrayInputStream
 import com.playereden.edensatchel.core.CreativeImageRef
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -44,13 +47,31 @@ internal class CreativeImageStore(private val directory:File) {
         while(maxOf(bounds.outWidth,bounds.outHeight)/sample>MAX_SIDE*2) sample*=2
         val options=BitmapFactory.Options().apply { inSampleSize=sample;inPreferredConfig=Bitmap.Config.ARGB_8888 }
         val decoded=BitmapFactory.decodeByteArray(source,0,source.size,options) ?: error("Invalid image")
+        // Platform EXIF supports JPEG on every supported API; other supported formats
+        // may expose orientation depending on platform. Missing/malformed tags default to normal.
+        val orientation=runCatching { ExifInterface(ByteArrayInputStream(source))
+            .getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL) }.getOrDefault(1)
         val normalized=try {
             val ratio=minOf(1.0,MAX_SIDE.toDouble()/maxOf(decoded.width,decoded.height))
             val scaled=Bitmap.createScaledBitmap(decoded,maxOf(1,(decoded.width*ratio).toInt()),maxOf(1,(decoded.height*ratio).toInt()),true)
             try {
-                val output=ByteArrayOutputStream()
-                check(scaled.compress(Bitmap.CompressFormat.PNG,100,output))
-                output.toByteArray().also { require(it.size<=MAX_IMAGE) }
+                val matrix=Matrix().apply {
+                    when(orientation) {
+                        2 -> setScale(-1f,1f)
+                        3 -> setRotate(180f)
+                        4 -> setScale(1f,-1f)
+                        5 -> { setRotate(90f); postScale(-1f,1f) }
+                        6 -> setRotate(90f)
+                        7 -> { setRotate(270f); postScale(-1f,1f) }
+                        8 -> setRotate(270f)
+                    }
+                }
+                val oriented=if(matrix.isIdentity) scaled else Bitmap.createBitmap(scaled,0,0,scaled.width,scaled.height,matrix,true)
+                try {
+                    val output=ByteArrayOutputStream()
+                    check(oriented.compress(Bitmap.CompressFormat.PNG,100,output))
+                    output.toByteArray().also { require(it.size<=MAX_IMAGE) }
+                } finally { if(oriented!==scaled) oriented.recycle() }
             } finally { if(scaled!==decoded) scaled.recycle() }
         } finally { decoded.recycle() }
         val ref=digest(normalized)
