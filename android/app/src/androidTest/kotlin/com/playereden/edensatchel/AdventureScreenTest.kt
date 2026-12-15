@@ -16,7 +16,8 @@ class AdventureScreenTest {
         compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
     }
     private fun scene(title:String) {
-        compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        // Wait for actual scene identity; library rows can also contain the scene title.
+        compose.waitUntil(10000) { compose.onAllNodes(hasTestTag("adventure-scene") and hasText(title)).fetchSemanticsNodes().size == 1 }
         compose.onNodeWithTag("adventure-scene").performScrollTo().assertTextEquals(title)
     }
     @Test fun journeyPersistsThroughRecreation() {
