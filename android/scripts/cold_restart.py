@@ -873,9 +873,32 @@ try:
     scroll_tap("New creation")
     scroll_tap("Add custom property")
     scroll_to("Save properties as preset")
-    n=visible("Save properties as preset")
-    if n is None or n.get("enabled")!="false":
-        raise RuntimeError("Corrupt preset storage did not disable preset save")
+    # Compose exposes the child Text separately from the disabled action.
+    # Verify the enclosing control and attempt the actual tap, not its label flag.
+    root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+    parents={child:parent for parent in root.iter() for child in parent}
+    n=next((node for node in root.iter("node") if node.get("text")=="Save properties as preset" and node.get("package")==PACKAGE),None)
+    if n is None: raise RuntimeError("Preset save label missing")
+    coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+    if len(coords)!=4 or coords[2]<=coords[0] or coords[3]<=coords[1]:
+        raise RuntimeError("Invalid preset save bounds")
+    ancestors=[]
+    parent=n
+    while parent is not None:
+        ancestors.append((parent.get("enabled"),parent.get("clickable"),parent.get("class")))
+        if parent.get("package")!=PACKAGE: break
+        parent=parents.get(parent)
+    print("PRESET_SAVE_SEMANTICS",ancestors,flush=True)
+    shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+    for _ in range(3):
+        shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+        root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+        labels={node.get("text") for node in root.iter("node") if node.get("package")==PACKAGE}
+        if "Save reusable preset" in labels or "Preset name" in labels or "Save preset" in labels:
+            raise RuntimeError("Corrupt preset storage opened save dialog")
+        if "Preset storage unavailable. Existing records protected." not in labels:
+            raise RuntimeError("Preset storage protection notice missing after tap")
+        time.sleep(.3)
     if preset_bytes()!=invalid_presets or creative_bytes()!=preset_collection or adb("exec-out","run-as",PACKAGE,"cat",camera_path)!=camera_bytes:
         raise RuntimeError("Corrupt preset handling modified protected records")
     if character_bytes()!=character_fixture or inventory_bytes()!=inventory_fixture or encounter_bytes()!=advanced or exact_records()!=tools_before_export:
