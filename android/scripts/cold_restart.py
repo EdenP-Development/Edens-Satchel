@@ -744,6 +744,74 @@ try:
     if creative_bytes()!=saved_creative or image_bytes()!=b"invalid image":
         raise RuntimeError("Missing image fallback modified metadata or invalid bytes")
     print("CREATIVE_IMAGE_CORRUPT PASS: missing-image fallback and exact metadata preserved",flush=True)
+    # External camera application acceptance, using the emulator's simulated camera.
+    def camera_control(labels,timeout=35):
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            shell("uiautomator","dump","/sdcard/eden-starter-window.xml")
+            root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+            for n in root.iter("node"):
+                pkg=n.get("package","")
+                if "camera" not in pkg.lower() or n.get("enabled")!="true": continue
+                values=[(n.get(k) or "").strip().casefold() for k in ("text","content-desc")]
+                values.append(n.get("resource-id","").split("/")[-1].casefold())
+                if not any(v in labels for v in values): continue
+                coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                if len(coords)==4 and coords[2]>coords[0] and coords[3]>coords[1]:
+                    return coords
+            time.sleep(.5)
+        diagnose_window()
+        raise RuntimeError("External camera control not found: "+str(labels))
+    def camera_tap(coords):
+        shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+    shutter={"take photo","take picture","shutter","shutter_button","shutter button","capture"}
+    confirm={"done","ok","use photo","accept","done_button","btn_done","confirm","checkmark"}
+    def captures():
+        return shell("run-as",PACKAGE,"ls","cache/creative-camera").splitlines()
+    scroll_tap("New creation")
+    scroll_tap("Name")
+    shell("input","text","QA-Camera-Asset")
+    shell("input","keyevent","4")
+    scroll_tap("Take photo")
+    camera_control(shutter)
+    if len(captures())!=1: raise RuntimeError("Expected one pending camera capture")
+    shell("input","keyevent","4")
+    scroll_to("Image selection cancelled.")
+    scroll_to("QA-Camera-Asset")
+    scroll_to("Choose image")
+    if captures() or creative_bytes()!=saved_creative: raise RuntimeError("Camera cancellation modified saved data or leaked capture")
+    print("CREATIVE_CAMERA_CANCEL PASS: external camera opened, draft retained and temporary output removed",flush=True)
+    scroll_tap("Take photo")
+    camera_tap(camera_control(shutter))
+    camera_tap(camera_control(confirm))
+    scroll_to("Replace image")
+    scroll_to("QA-Camera-Asset")
+    if captures(): raise RuntimeError("Processed camera capture retained temporary output")
+    scroll_tap("Save creation")
+    scroll_to("Collection saved locally.")
+    camera_record=creative_bytes()
+    camera_entries=[row.split(":") for row in camera_record.decode().split("\n")[3:] if row]
+    camera_entry=next(row for row in camera_entries if row[2]==pack(b"QA-Camera-Asset"))
+    if entry not in camera_entries: raise RuntimeError("Camera changed original creation")
+    camera_digest=camera_entry[4]
+    if not re.fullmatch(r"[0-9a-f]{64}",camera_digest) or camera_digest==digest:
+        raise RuntimeError("Camera image digest invalid")
+    camera_path="files/creative-images/"+camera_digest+".png"
+    camera_bytes=adb("exec-out","run-as",PACKAGE,"cat",camera_path)
+    if hashlib.sha256(camera_bytes).hexdigest()!=camera_digest or camera_bytes[:8]!=b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError("Camera normalized image invalid")
+    width,height=struct.unpack(">II",camera_bytes[16:24])
+    if not (1<=width<=1024 and 1<=height<=1024): raise RuntimeError("Camera dimensions out of bounds")
+    shell("am","force-stop",PACKAGE)
+    launch()
+    scroll_tap("Creative collection")
+    scroll_to("QA-Camera-Asset")
+    wait_preview()
+    if creative_bytes()!=camera_record or adb("exec-out","run-as",PACKAGE,"cat",camera_path)!=camera_bytes or image_bytes()!=b"invalid image":
+        raise RuntimeError("Camera restart changed saved content")
+    if character_bytes()!=character_fixture or inventory_bytes()!=inventory_fixture or encounter_bytes()!=advanced or exact_records()!=tools_before_export:
+        raise RuntimeError("Camera changed unrelated records")
+    print("CREATIVE_CAMERA_ROUNDTRIP PASS: simulated external camera, exact normalized bytes, cleanup and restart",flush=True)
 except Exception:
     if "diagnose_window" in globals(): diagnose_window()
     raise

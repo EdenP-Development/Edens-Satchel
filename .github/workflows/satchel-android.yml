@@ -89,7 +89,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_5
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front none
           disable-animations: true
           script: |
             cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 29
