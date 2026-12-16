@@ -77,3 +77,13 @@ val prepareAuthoringAssets by tasks.registering(Sync::class) {
 }
 android.sourceSets.getByName("main").assets.srcDir(authoringAssets)
 tasks.named("preBuild").configure { dependsOn(prepareAuthoringAssets) }
+
+val qaVersion = providers.gradleProperty("satchelQaVersion").orNull?.let {
+    require(it.matches(Regex("[0-9]{6,9}"))) { "Invalid QA version" }
+    it.toInt().also { code -> require(code in 100001..999999999) }
+}
+androidComponents {
+    onVariants(selector().withBuildType("qa")) { variant ->
+        if (qaVersion != null) variant.outputs.forEach { it.versionCode.set(qaVersion) }
+    }
+}

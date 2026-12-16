@@ -48,6 +48,8 @@ jobs:
         run: python scripts/gradle_retry.py --no-daemon :app:assembleQa :app:lintQa
       - name: Verify unsigned QA identity and merged permissions
         run: python scripts/verify_qa_package.py app/build/outputs/apk/qa/app-qa-unsigned.apk
+      - name: Synthetic QA signing proof
+        run: bash scripts/synthetic_qa_sign.sh
       - name: Prepare exact disposable APK handoff
         run: |
           mkdir -p "$RUNNER_TEMP/satchel-ci"
