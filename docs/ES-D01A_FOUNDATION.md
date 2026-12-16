@@ -1,0 +1,3 @@
+ # ES-D01A foundation adoption
+
+Pinned hub 7325ef229eb002d0e883fd01aead3a758c24109b. Connector-side manual equivalent of minimal initializer, not actual generator invocation. 23 starter files adapted by namespace/path and label substitution, no audio module or test WAV. MIT notice retained; no product-wide license change. CI configured for 17 core, 9 instrumentation and one cold restart gate; no fresh results yet. Original root files retained. Demo counter only, no product dice yet. Owner quality direction in CONTINUE_HERE applies: distinct geometry, responsive animation, legible results, optional audio/haptic, reduced motion, outcome independent of animation. Next verify source mapping and actual CI, then D01B.

@@ -1,0 +1,57 @@
+name: Protected Satchel internal APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main' && github.repository == 'EdenP-Development/Edens-Satchel'
+    environment: satchel-internal-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build unsigned QA from reviewed source
+        run: |
+          set -euo pipefail
+          test "$(cat signing/internal-certificate.sha256)" != UNPROVISIONED
+          test "$(cat signing/internal-custody.txt)" = OWNER_RECOVERY_VERIFIED
+          python scripts/gradle_retry.py --no-daemon -PsatchelQaVersion="$((100000 + GITHUB_RUN_NUMBER))" :app:assembleQa :app:lintQa
+      - name: Protected signing and independent verification
+        env:
+          SATCHEL_KEY_BASE64: ${{ secrets.EDENS_SATCHEL_INTERNAL_KEYSTORE_BASE64 }}
+          SATCHEL_KEY_PASSWORD: ${{ secrets.EDENS_SATCHEL_INTERNAL_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$SATCHEL_KEY_BASE64" && test -n "$SATCHEL_KEY_PASSWORD"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s' "$SATCHEL_KEY_BASE64" | base64 --decode > "$tmp/key.p12"
+          unset SATCHEL_KEY_BASE64
+          mkdir -p "$RUNNER_TEMP/satchel-signed"
+          python scripts/sign_qa.py app/build/outputs/apk/qa/app-qa-unsigned.apk "$RUNNER_TEMP/satchel-signed/Edens-Satchel-QA.apk" "$tmp/key.p12" "$((100000 + GITHUB_RUN_NUMBER))" "$(cat signing/internal-certificate.sha256)" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edens-satchel-persistent-internal-apk
+          path: ${{ runner.temp }}/satchel-signed/
+          if-no-files-found: error
+          retention-days: 14
