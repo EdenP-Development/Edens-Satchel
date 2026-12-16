@@ -199,6 +199,32 @@ try:
             time.sleep(.25)
         diagnose_window()
         raise RuntimeError("Enabled control not found: "+text)
+    def enter_creation_name(value):
+        # The label is a TextView, not the editable control. Locate its
+        # enclosing EditText from the same fresh hierarchy.
+        scroll_to("Name")
+        root=ET.fromstring(adb("exec-out","cat","/sdcard/eden-starter-window.xml"))
+        parents={child:parent for parent in root.iter() for child in parent}
+        label=next((n for n in root.iter("node") if n.get("package")==PACKAGE and n.get("text")=="Name"),None)
+        if label is None: raise RuntimeError("Creation name label missing")
+        field=label
+        while field is not None and field.get("class")!="android.widget.EditText":
+            field=parents.get(field)
+        if field is None:
+            # Some Compose versions expose label and field as siblings.
+            # Require the first visible editable field immediately above Notes.
+            candidates=[n for n in root.iter("node") if n.get("package")==PACKAGE and n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"]
+            if not candidates: raise RuntimeError("Creation name editable control missing")
+            field=candidates[0]
+        coords=list(map(int,re.findall(r"\d+",field.get("bounds",""))))
+        if len(coords)!=4 or coords[2]<=coords[0] or coords[3]<=coords[1]:
+            raise RuntimeError("Creation name field bounds invalid")
+        shell("input","tap",str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
+        shell("input","text",value)
+        shell("input","keyevent","4")
+        # Confirm actual entry before any external activity or rotation.
+        scroll_to(value)
+        print("CREATION_NAME_ENTERED",value,flush=True)
     def picker_save():
         deadline=time.monotonic()+30
         while time.monotonic()<deadline:
@@ -634,9 +660,7 @@ try:
     scroll_tap("Creative collection")
     scroll_to("Collection ready.")
     scroll_tap("New creation")
-    scroll_tap("Name")
-    shell("input","text","QA-Image-Asset")
-    shell("input","keyevent","4")
+    enter_creation_name("QA-Image-Asset")
     # Real external picker rotation; draft and selected image must survive.
     previous_rotation=shell("settings","get","system","user_rotation")
     previous_auto=shell("settings","get","system","accelerometer_rotation")
@@ -769,9 +793,7 @@ try:
     def captures():
         return shell("run-as",PACKAGE,"ls","cache/creative-camera").splitlines()
     scroll_tap("New creation")
-    scroll_tap("Name")
-    shell("input","text","QA-Camera-Asset")
-    shell("input","keyevent","4")
+    enter_creation_name("QA-Camera-Asset")
     scroll_tap("Take photo")
     camera_control(shutter)
     if len(captures())!=1: raise RuntimeError("Expected one pending camera capture")
@@ -847,9 +869,7 @@ try:
     if preset_bytes()!=saved_presets or creative_bytes()!=camera_record:
         raise RuntimeError("Preset restart modified records")
     scroll_tap("New creation")
-    scroll_tap("Name")
-    shell("input","text","QA-Preset-Asset")
-    shell("input","keyevent","4")
+    enter_creation_name("QA-Preset-Asset")
     scroll_tap("Apply QA-Luck")
     scroll_to("2d6")
     scroll_tap("Save creation")
