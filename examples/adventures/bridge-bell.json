@@ -1,0 +1,104 @@
+{
+  "format": 1,
+  "id": "bridge-bell",
+  "revision": 1,
+  "title": "The Bridge Bell",
+  "entry": "bank",
+  "items": [
+    {
+      "id": "bell",
+      "title": "Brass bell"
+    }
+  ],
+  "flags": [
+    "helped"
+  ],
+  "scenes": [
+    {
+      "id": "bank",
+      "title": "River Bank",
+      "narrative": "A ferryman has misplaced a bell. A footpath leads around the river.",
+      "ending": false,
+      "choices": [
+        {
+          "id": "help",
+          "label": "Find the missing bell",
+          "target": "bridge",
+          "conditions": [],
+          "effects": [
+            {
+              "type": "adjustItem",
+              "itemId": "bell",
+              "delta": 1
+            },
+            {
+              "type": "setFlag",
+              "flagId": "helped",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "walk",
+          "label": "Take the footpath",
+          "target": "bridge",
+          "conditions": [],
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "bridge",
+      "title": "The Crossing",
+      "narrative": "The ferryman is waiting. The footpath remains open.",
+      "ending": false,
+      "choices": [
+        {
+          "id": "return",
+          "label": "Return the bell and cross",
+          "target": "ferry",
+          "conditions": [
+            {
+              "type": "hasItem",
+              "itemId": "bell",
+              "minimum": 1
+            },
+            {
+              "type": "flagEquals",
+              "flagId": "helped",
+              "value": true
+            }
+          ],
+          "effects": [
+            {
+              "type": "adjustItem",
+              "itemId": "bell",
+              "delta": -1
+            }
+          ]
+        },
+        {
+          "id": "path",
+          "label": "Continue on foot",
+          "target": "path",
+          "conditions": [],
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "ferry",
+      "title": "A Kindly Crossing",
+      "narrative": "The ferryman thanks you and carries you across.",
+      "ending": true,
+      "choices": []
+    },
+    {
+      "id": "path",
+      "title": "The Long Way",
+      "narrative": "You arrive safely after a pleasant walk.",
+      "ending": true,
+      "choices": []
+    }
+  ]
+}

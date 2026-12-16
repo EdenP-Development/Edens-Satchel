@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "lost-coin",
+  "revision": 1,
+  "title": "The Lost Coin",
+  "entry": "road",
+  "items": [
+    {
+      "id": "coin",
+      "title": "Gold coin"
+    }
+  ],
+  "flags": [
+    "collected"
+  ],
+  "scenes": [
+    {
+      "id": "road",
+      "title": "The Road",
+      "narrative": "A gold coin glints beside the path.",
+      "ending": false,
+      "choices": [
+        {
+          "id": "collect",
+          "label": "Collect the coin",
+          "target": "end",
+          "conditions": [],
+          "effects": [
+            {
+              "type": "adjustItem",
+              "itemId": "coin",
+              "delta": 1
+            },
+            {
+              "type": "setFlag",
+              "flagId": "collected",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "leave",
+          "label": "Leave it where it lies",
+          "target": "end",
+          "conditions": [],
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "title": "Journey's End",
+      "narrative": "You continue home.",
+      "ending": true,
+      "choices": []
+    }
+  ]
+}
