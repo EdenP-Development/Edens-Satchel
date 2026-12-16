@@ -44,6 +44,10 @@ jobs:
         run: python scripts/verify_authoring_assets.py app/build/outputs/apk/debug/app-debug.apk
       - name: Verify standalone startup artwork
         run: python scripts/verify_startup_branding.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Compile unsigned isolated QA candidate
+        run: python scripts/gradle_retry.py --no-daemon :app:assembleQa :app:lintQa
+      - name: Verify unsigned QA identity and merged permissions
+        run: python scripts/verify_qa_package.py app/build/outputs/apk/qa/app-qa-unsigned.apk
       - name: Prepare exact disposable APK handoff
         run: |
           mkdir -p "$RUNNER_TEMP/satchel-ci"
