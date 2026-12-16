@@ -896,9 +896,9 @@ try:
         labels={node.get("text") for node in root.iter("node") if node.get("package")==PACKAGE}
         if "Save reusable preset" in labels or "Preset name" in labels or "Save preset" in labels:
             raise RuntimeError("Corrupt preset storage opened save dialog")
-        if "Preset storage unavailable. Existing records protected." not in labels:
-            raise RuntimeError("Preset storage protection notice missing after tap")
         time.sleep(.3)
+    # The warning may be below the viewport; require it after deliberate scroll.
+    scroll_to("Preset storage unavailable. Existing records protected.")
     if preset_bytes()!=invalid_presets or creative_bytes()!=preset_collection or adb("exec-out","run-as",PACKAGE,"cat",camera_path)!=camera_bytes:
         raise RuntimeError("Corrupt preset handling modified protected records")
     if character_bytes()!=character_fixture or inventory_bytes()!=inventory_fixture or encounter_bytes()!=advanced or exact_records()!=tools_before_export:

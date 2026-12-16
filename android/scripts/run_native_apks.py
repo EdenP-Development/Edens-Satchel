@@ -39,7 +39,12 @@ def main():
     listing=adb("shell","pm","list","instrumentation")
     if f"instrumentation:{RUNNER} (target={APP})" not in listing:
         raise RuntimeError("Unexpected instrumentation identity")
-    output=adb("shell","am","instrument","-w","-r",RUNNER,timeout=1200)
+    startup_class="com.playereden.edensatchel.StartupBrandingTest"
+    mode=sys.argv[3] if len(sys.argv)>3 else "regression"
+    if mode not in ("regression","startup"):
+        raise RuntimeError("Unknown instrumentation mode")
+    selector=["-e","class" if mode=="startup" else "notClass",startup_class]
+    output=adb("shell","am","instrument","-w","-r",*selector,RUNNER,timeout=1200)
     print(output,flush=True)
     verify_output(output,minimum)
 

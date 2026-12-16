@@ -133,4 +133,4 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front none
           disable-animations: false
           script: |
-            cd "$GITHUB_WORKSPACE/android" && python scripts/startup_smoke.py "$RUNNER_TEMP/satchel-ci"
+            cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 5 startup
