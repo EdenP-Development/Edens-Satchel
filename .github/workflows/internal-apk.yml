@@ -3,10 +3,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: satchel-persistent-internal-signing
+  cancel-in-progress: false
 jobs:
-  sign:
+  build:
     if: github.ref == 'refs/heads/main' && github.repository == 'EdenP-Development/Edens-Satchel'
-    environment: satchel-internal-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -15,7 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Check dispatch identity and custody
+        run: python3 scripts/qa_dispatch_guard.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -26,21 +31,70 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-          cache-read-only: true
+          cache-disabled: true
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build unsigned QA from reviewed source
         run: |
           set -euo pipefail
-          test "$(cat signing/internal-certificate.sha256)" != UNPROVISIONED
-          test "$(cat signing/internal-custody.txt)" = OWNER_RECOVERY_VERIFIED
-          python scripts/gradle_retry.py --no-daemon -PsatchelQaVersion="$((100000 + GITHUB_RUN_NUMBER))" :app:assembleQa :app:lintQa
+          version=$(python scripts/qa_dispatch_guard.py)
+          python scripts/gradle_retry.py --no-daemon -PsatchelQaVersion="$version" :app:assembleQa :app:lintQa
+          mkdir -p "$RUNNER_TEMP/satchel-unsigned"
+          cp app/build/outputs/apk/qa/app-qa-unsigned.apk "$RUNNER_TEMP/satchel-unsigned/app-qa-unsigned.apk"
+          cd "$RUNNER_TEMP/satchel-unsigned"
+          printf '%s\n' "$GITHUB_SHA" > revision.txt
+          printf '%s\n' "$version" > version.txt
+          sha256sum app-qa-unsigned.apk revision.txt version.txt > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: satchel-unsigned-signing-input
+          path: ${{ runner.temp }}/satchel-unsigned/
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.repository == 'EdenP-Development/Edens-Satchel'
+    environment: satchel-internal-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check dispatch identity and custody
+        run: python3 scripts/qa_dispatch_guard.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: satchel-unsigned-signing-input
+          path: ${{ runner.temp }}/satchel-unsigned
+      - name: Verify exact same-run signing input
+        run: |
+          set -euo pipefail
+          version=$(python scripts/qa_dispatch_guard.py)
+          cd "$RUNNER_TEMP/satchel-unsigned"
+          sha256sum --strict -c SHA256SUMS
+          test "$(cat revision.txt)" = "$GITHUB_SHA"
+          test "$(cat version.txt)" = "$version"
       - name: Protected signing and independent verification
         env:
           SATCHEL_KEY_BASE64: ${{ secrets.EDENS_SATCHEL_INTERNAL_KEYSTORE_BASE64 }}
           SATCHEL_KEY_PASSWORD: ${{ secrets.EDENS_SATCHEL_INTERNAL_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          version=$(python scripts/qa_dispatch_guard.py)
           umask 077
           test -n "$SATCHEL_KEY_BASE64" && test -n "$SATCHEL_KEY_PASSWORD"
           tmp=$(mktemp -d)
@@ -48,7 +102,7 @@ jobs:
           printf '%s' "$SATCHEL_KEY_BASE64" | base64 --decode > "$tmp/key.p12"
           unset SATCHEL_KEY_BASE64
           mkdir -p "$RUNNER_TEMP/satchel-signed"
-          python scripts/sign_qa.py app/build/outputs/apk/qa/app-qa-unsigned.apk "$RUNNER_TEMP/satchel-signed/Edens-Satchel-QA.apk" "$tmp/key.p12" "$((100000 + GITHUB_RUN_NUMBER))" "$(cat signing/internal-certificate.sha256)" "$GITHUB_SHA"
+          python scripts/sign_qa.py "$RUNNER_TEMP/satchel-unsigned/app-qa-unsigned.apk" "$RUNNER_TEMP/satchel-signed/Edens-Satchel-QA.apk" "$tmp/key.p12" "$version" "$(cat signing/internal-certificate.sha256)" "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: edens-satchel-persistent-internal-apk
