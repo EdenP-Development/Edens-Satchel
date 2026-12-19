@@ -1,9 +1,9 @@
 name: Satchel Android foundation
 on:
   push:
-    paths: ['android/**', 'authoring/**', 'examples/adventures/**', 'docs/ADVENTURE_EXCHANGE_V1.md', '.github/workflows/satchel-android.yml']
+    paths: ['android/**', 'authoring/**', 'examples/adventures/**', 'docs/ADVENTURE_EXCHANGE_V1.md', '.github/workflows/satchel-android.yml', '.github/workflows/internal-apk.yml']
   pull_request:
-    paths: ['android/**', 'authoring/**', 'examples/adventures/**', 'docs/ADVENTURE_EXCHANGE_V1.md', '.github/workflows/satchel-android.yml']
+    paths: ['android/**', 'authoring/**', 'examples/adventures/**', 'docs/ADVENTURE_EXCHANGE_V1.md', '.github/workflows/satchel-android.yml', '.github/workflows/internal-apk.yml']
 permissions:
   contents: read
 jobs:
@@ -32,6 +32,8 @@ jobs:
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - name: Verify authoring contract consistency
         run: python scripts/verify_authoring_contract.py
+      - name: Verify protected dispatch guard without secrets
+        run: python scripts/test_qa_dispatch_guard.py
       - name: Verify dependency retry policy
         run: python scripts/test_gradle_retry.py
       - name: Build and verify with bounded dependency retry
