@@ -38,7 +38,7 @@ jobs:
         run: python scripts/test_gradle_retry.py
       - name: Build and verify with bounded dependency retry
         run: python scripts/gradle_retry.py --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-      - run: python scripts/verify_tests.py core/build/test-results/test 126
+      - run: python scripts/verify_tests.py core/build/test-results/test 135
       - run: python scripts/verify_tests.py app/build/test-results/testDebugUnitTest 15
       - name: Verify exact packaged dice audio
         run: python ../tools/audio/verify_apk_audio.py app/build/outputs/apk/debug/app-debug.apk
