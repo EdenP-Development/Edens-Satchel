@@ -167,6 +167,8 @@ class StarterTest {
     }
     @Test fun groupedHomePreservesAllRouteTargets() {
         waitText("At the table")
+        compose.onNodeWithTag("satchel-home-header").performScrollTo().assertIsDisplayed()
+        waitText("Eden's Satchel")
         val routes = listOf("open-dice", "open-counters", "open-encounter", "open-adventure",
             "open-characters", "open-inventory", "open-creative", "open-backup")
         routes.forEach { tag ->

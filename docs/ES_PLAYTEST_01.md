@@ -23,3 +23,6 @@ Accessibility / reduce-motion remains visible. Developer demonstration and foreg
 
 ## Home art candidate
 [Original generated satchel concept (WebP)](../design/visuals/satchel-home-concept.webp) is a proposed hero/background, not yet an in-app asset. Generated as a text-free still life with dark left negative space and focal objects on the right. Retain native title text, preserve route visibility, compare actual crops/contrast and font scaling, and avoid adding decoration that displaces the toolkit. See [candidate notes](../design/visuals/README.md).
+
+## Populated review and actual art integration candidate
+All 18 hashes matched receipt for [visual artifact 18376745460](https://github.com/EdenP-Development/Edens-Satchel/actions/runs/53075652840/artifacts/18376745460). Review of eight detail views identifies default purple highlights/cards inconsistent with theme, below-fold content (not evidence of clipping), plain story framing and clear editor/dialog/active-turn information. Home candidate embeds the exact local WebP as decorative imagery, with native text and dark scrim. For narrow/large-text layouts, title gets full width below artwork. Actual new screenshots, accessibility and on-device testing pending.
