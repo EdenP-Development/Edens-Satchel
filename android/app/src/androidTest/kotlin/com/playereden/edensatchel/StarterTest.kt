@@ -154,4 +154,14 @@ class StarterTest {
         compose.onNodeWithTag("progress-action").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("Reduce motion").performScrollTo().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
     }
+    @Test fun groupedHomePreservesAllRouteTargets() {
+        waitText("At the table")
+        val routes = listOf("open-dice", "open-counters", "open-encounter", "open-adventure",
+            "open-characters", "open-inventory", "open-creative", "open-backup")
+        routes.forEach { tag ->
+            compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        }
+    }
+
 }

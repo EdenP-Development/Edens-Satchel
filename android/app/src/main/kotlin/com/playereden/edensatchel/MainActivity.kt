@@ -978,16 +978,11 @@ class MainActivity : ComponentActivity() {
                                 onClearHistory={ changeHistory { emptyList() } },
                                 onBack = { trayOpen = false })
                         } else {
-                        Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                        Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
-                        Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
-                        Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
-                        Button(onClick={creativeOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-creative")) { Text("Creative collection") }
-                        Button(onClick={encounterOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-encounter")) { Text("Initiative tracker") }
-                        Button(onClick={inventoryOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-inventory")) { Text("Inventory") }
-                        Button(onClick={charactersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-characters")) { Text("Character library") }
-                        OutlinedButton(onClick={backupOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-backup")) { Text("Satchel backup") }
-                        OutlinedButton(onClick={adventureOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-adventure")) { Text("Adventure preview") }
+                        SatchelHomeMenu(enabled = active,
+                            onDice = { trayOpen = true }, onCounters = { countersOpen = true },
+                            onCreative = { creativeOpen = true }, onEncounter = { encounterOpen = true },
+                            onInventory = { inventoryOpen = true }, onCharacters = { charactersOpen = true },
+                            onBackup = { backupOpen = true }, onAdventure = { adventureOpen = true })
                         HorizontalDivider()
                         Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         if (!busy || writable) Text(stringResource(R.string.count, count))
