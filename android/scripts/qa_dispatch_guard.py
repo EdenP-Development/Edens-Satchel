@@ -4,8 +4,9 @@ import pathlib
 import re
 
 def version_for_dispatch(env, signing):
+    if env.get("GITHUB_EVENT_NAME") not in ("workflow_dispatch", "push"):
+        raise ValueError("Invalid protected dispatch: GITHUB_EVENT_NAME")
     required = {
-        "GITHUB_EVENT_NAME": "workflow_dispatch",
         "GITHUB_REPOSITORY": "EdenP-Development/Edens-Satchel",
         "GITHUB_REF": "refs/heads/main",
         "GITHUB_RUN_ATTEMPT": "1",

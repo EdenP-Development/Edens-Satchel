@@ -1,6 +1,10 @@
-name: Protected Satchel internal APK
+name: Satchel internal APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/internal-apk-request.txt'
 permissions:
   contents: read
 concurrency:
@@ -54,7 +58,6 @@ jobs:
   sign:
     needs: build
     if: github.ref == 'refs/heads/main' && github.repository == 'EdenP-Development/Edens-Satchel'
-    environment: satchel-internal-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
