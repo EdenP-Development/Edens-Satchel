@@ -11,3 +11,6 @@ Owner direction (2026-12-31): visuals are as important as functionality. Prepare
 - Baseline capture uses exact same-run debug APK, synthetic data only, validated PNG structure and source/device receipt. Captures intended to enable manual pixel review; no visual acceptance claimed until actual images inspected. Branch-only visual job avoids unrelated runs; no runtime change.
 
 PR #4 D03J.01 merged d9847b53e18b42b561bf650aeaea2d8b49ad77f6; exact reviewed head matched main content. 223 configured checks per candidate workflow and automatic code review no findings. Main CI pending at start of this checkpoint. Next: inspect visual artifacts, refine top priority screens and run full regression plus visual captures; then prepare owner signing and physical playtest. D03J.02 media/adventure backup remains next backup milestone.
+
+## Actual visual triage
+See [issue #5](https://github.com/EdenP-Development/Edens-Satchel/issues/5). Baseline and grouped home ten-image sets have verified ZIP/PNG SHA256 receipts. Grouped home at 060b81f8 visibly improves route hierarchy at API 36 portrait, retains the starter demo below the primary routes and still has dark status icons. Next candidate fixes system bar icon appearance based on actual branding/app surface, with startup transition assertions. Not yet physical acceptance, populated screen review, or final art.

@@ -14,6 +14,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import androidx.core.view.WindowCompat
 
 // Dedicated emulator lane only. Observe Compose semantics rather than external XML.
 class StartupBrandingTest {
@@ -45,10 +47,18 @@ class StartupBrandingTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.mainClock.advanceTimeBy(100)
     }
+    private fun assertSystemBarAppearance(lightSurface: Boolean) {
+        requireNotNull(scenario).onActivity { activity ->
+            val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            assertEquals("Status bar icon appearance", lightSurface, bars.isAppearanceLightStatusBars)
+            assertEquals("Navigation bar icon appearance", lightSurface, bars.isAppearanceLightNavigationBars)
+        }
+    }
     private fun visibleBrand() {
         compose.onNodeWithTag("startup_branding").assertExists()
         compose.onNodeWithContentDescription("Spudacus", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Dice tray").assertDoesNotExist()
+        assertSystemBarAppearance(lightSurface = true)
     }
     private fun menu() {
         compose.mainClock.autoAdvance = true
@@ -56,6 +66,7 @@ class StartupBrandingTest {
             runCatching { compose.onNodeWithText("Dice tray").assertExists(); true }.getOrDefault(false)
         }
         compose.onNodeWithTag("startup_branding").assertDoesNotExist()
+        assertSystemBarAppearance(lightSurface = false)
     }
     @Test fun tapSkipsAndMenuIsIsolated() {
         launch(1)

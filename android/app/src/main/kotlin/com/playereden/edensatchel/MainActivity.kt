@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -863,6 +864,14 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = SatchelColors) {
                 var brandingVisible by remember { mutableStateOf(savedInstanceState == null && android.animation.ValueAnimator.areAnimatorsEnabled()) }
+                // The app uses its own dark palette; system theme alone cannot select legible icons.
+                // Branding is deliberately light, so switch the icon appearance with the actual surface.
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = brandingVisible
+                        isAppearanceLightNavigationBars = brandingVisible
+                    }
+                }
                 if (brandingVisible) {
                     SatchelStartupBranding { brandingVisible = false }
                 } else Scaffold { padding ->
