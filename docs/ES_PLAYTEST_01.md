@@ -35,3 +35,6 @@ ES-PLAYTEST-03D applies the measured exact color roles to the shared Material th
 
 ## Adventure illustration candidate
 [The Crossroads](../design/visuals/lantern-road-crossroads.webp) is an original visual candidate for the first built-in The Lantern Road scene, kept outside runtime. A traveler holds a lantern beside supplies at a dusk road fork; no baked-in story text. Future artwork binding must match exact built-in definition and scene identity, keep text/choices accessible, and fall back gracefully for unmapped/imported adventures. No runtime alteration, no additional compile run. Private APK delivery and owner recovery remain separate signing gates.
+
+## Illustrated home review and second scene candidate
+Actual [illustrated home visual artifact](https://github.com/EdenP-Development/Edens-Satchel/actions/runs/53077400403/artifacts/18376558550) has 18 verified PNGs; reviewed phone home shows readable title and all eight main routes in view. [The Old Bridge](../design/visuals/lantern-road-bridge.webp) is a companion original scene candidate, showing crossing road and dark passage (illustrative, not a tactical map). Do not infer player inventory in art. Exact built-in key/scene match only, no imported title matching; current two ending scenes remain unmapped until assets exist.
