@@ -30,12 +30,44 @@ import com.playereden.edensatchel.core.*
 
 private val Gold = Color(0xFFD7BD8A)
 private val Cream = Color(0xFFE6D4AE)
+// Explicit role colors keep default lavender accents out of the grounded Satchel palette.
 internal val SatchelColors = darkColorScheme(
-    primary = Gold, onPrimary = Color(0xFF24251E),
-    background = Color(0xFF24251E), onBackground = Cream,
-    surface = Color(0xFF34382D), onSurface = Cream,
-    surfaceVariant = Color(0xFF414034), onSurfaceVariant = Color(0xFFC6C3AE),
-    outline = Color(0xFF9B906E)
+    primary = Gold,
+    onPrimary = Color(0xFF24251E),
+    primaryContainer = Color(0xFF635230),
+    onPrimaryContainer = Color(0xFFFFF0CA),
+    secondary = Color(0xFFB9C4A0),
+    onSecondary = Color(0xFF25301F),
+    secondaryContainer = Color(0xFF43513B),
+    onSecondaryContainer = Color(0xFFE0E8CF),
+    tertiary = Color(0xFFD6A77D),
+    onTertiary = Color(0xFF362318),
+    tertiaryContainer = Color(0xFF63422D),
+    onTertiaryContainer = Color(0xFFFFE0C4),
+    background = Color(0xFF24251E),
+    onBackground = Cream,
+    surface = Color(0xFF34382D),
+    onSurface = Cream,
+    surfaceVariant = Color(0xFF414034),
+    onSurfaceVariant = Color(0xFFC6C3AE),
+    surfaceDim = Color(0xFF24251E),
+    surfaceBright = Color(0xFF4C5041),
+    surfaceContainerLowest = Color(0xFF1B1D16),
+    surfaceContainerLow = Color(0xFF2D3025),
+    surfaceContainer = Color(0xFF34382D),
+    surfaceContainerHigh = Color(0xFF3C4033),
+    surfaceContainerHighest = Color(0xFF484B3D),
+    outline = Color(0xFF9B906E),
+    outlineVariant = Color(0xFF6D705C),
+    inverseSurface = Color(0xFFE6D4AE),
+    inverseOnSurface = Color(0xFF292C22),
+    inversePrimary = Color(0xFF67532D),
+    error = Color(0xFFF3B5A7),
+    onError = Color(0xFF4C1F19),
+    errorContainer = Color(0xFF71372D),
+    onErrorContainer = Color(0xFFFFE1D9),
+    surfaceTint = Gold,
+    scrim = Color(0xFF000000)
 )
 
 @Composable

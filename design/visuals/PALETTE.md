@@ -1,6 +1,6 @@
 # Satchel palette — ES-PLAYTEST-03C candidate
 
-Status: proposed exact role values, not yet applied to runtime. The populated emulator captures showed default violet primary container (active initiative row, selected die) and purple-gray default Material cards. Source inspection found `SatchelColors` in `android/app/src/main/kotlin/com/playereden/edensatchel/DiceTray.kt` overrides only primary, background, surface, surfaceVariant and outline roles. Unspecified Material scheme roles can therefore remain default violet. No new dependencies required.
+Status: implemented in the ES-PLAYTEST-03D candidate; compilation, actual rendering, and native acceptance pending. The populated emulator captures showed default violet primary container (active initiative row, selected die) and purple-gray default Material cards. Source inspection found `SatchelColors` in `android/app/src/main/kotlin/com/playereden/edensatchel/DiceTray.kt` overrides only primary, background, surface, surfaceVariant and outline roles. Unspecified Material scheme roles can therefore remain default violet. No new dependencies required.
 
 ## Role values
 
@@ -73,6 +73,6 @@ Relative luminance using linearized sRGB and `(Llighter + 0.05)/(Ldarker + 0.05)
 | primary | surfaceContainerHighest | 4.91:1 |
 | outline | background | 4.86:1 |
 
-## Integration after current CI settles
+## Integration and acceptance
 
 Update the single shared `darkColorScheme` with these explicit primary, secondary, tertiary, error, inverse and surface roles. Preserve existing primary/background/surface text colors, all component tags and semantic state. Active turn remains explicitly labeled; inspect highlight color against neutral cards. Do not rely on color alone. Retain native disabled states. Verify selected dice, active encounter, normal cards, dialogs, form text, switches, portrait/tablet and large text in actual emulator screenshots; compare exact artifacts from before and after. Test existing behavior and ensure startup light artwork independent. No visual acceptance until actual captures inspected.

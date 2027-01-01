@@ -29,3 +29,6 @@ All 18 hashes matched receipt for [visual artifact 18376745460](https://github.c
 
 ## Palette candidate
 [Role and contrast table](../design/visuals/PALETTE.md) records explicit olive, brass, moss, copper and neutral Material color roles to remove unintended default purple from cards/active turns. Opaque text-pair design calculations exceed 4.5:1; actual pixel, focus and accessibility review remain pending. Wait for current runs before changing runtime theme.
+
+## Runtime palette candidate
+ES-PLAYTEST-03D applies the measured exact color roles to the shared Material theme, adding an instrumentation assertion for role identities and 23 opaque color ratios. All existing functional routes and controls remain. Compare actual captured screens to prior visual artifacts; no claim of rendered color or accessibility acceptance until inspected.
