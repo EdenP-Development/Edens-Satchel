@@ -101,10 +101,10 @@ WIDTH,HEIGHT = map(int,re.findall(r"(\d+)x(\d+)",shell("wm","size"))[-1])
 if HEIGHT <= WIDTH:
     raise RuntimeError("Portrait display required")
 
-def launch():
+def launch(anchor="Dice tray"):
     shell("am","force-stop",PACKAGE)
     shell("am","start","-W","-n",ACTIVITY)
-    find("Dice tray")
+    find(anchor)
 
 launch()
 # Seed known records from already accepted cold_restart fixtures.
@@ -129,15 +129,19 @@ receipt = {
     "density": shell("wm","density"), "font_scale": shell("settings","get","system","font_scale"),
     "images": []
 }
-def capture(name, anchor):
-    find(anchor)
+profile = "phone-portrait-default"
+
+def capture(name, anchor, scroll=False):
+    find(anchor, scroll=scroll)
     time.sleep(.5)
     find(anchor)
     data = adb("exec-out","screencap","-p")
     dimensions = png_dimensions(data)
     path = out/(name+".png")
     path.write_bytes(data)
-    receipt["images"].append({"name":path.name,"anchor":anchor,"dimensions":dimensions,"sha256":hashlib.sha256(data).hexdigest()})
+    receipt["images"].append({"name":path.name,"anchor":anchor,"dimensions":dimensions,"profile":profile,
+        "wm_size":shell("wm","size"),"wm_density":shell("wm","density"),
+        "font_scale":shell("settings","get","system","font_scale"),"sha256":hashlib.sha256(data).hexdigest()})
     (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
     print("VISUAL_CAPTURE PASS:",name,flush=True)
 
@@ -247,3 +251,82 @@ for name,data in fixtures.items():
     elif actual != data:
         raise RuntimeError("Capture unexpectedly altered fixture "+name)
 print("VISUAL_BASELINE PASS: 20 synthetic screenshots with source/device receipt",flush=True)
+
+# Responsive evidence uses the same disposable installation and APK. It is not physical-device QA.
+# Preserve the verified 20 baseline images, and record state before the read-only profiles.
+saved = {name:adb("exec-out","run-as",PACKAGE,"cat","files/"+name) for name in fixtures}
+default_width,default_height = WIDTH,HEIGHT
+default_font = shell("settings","get","system","font_scale")
+default_size = shell("wm","size")
+default_density = shell("wm","density")
+
+def refresh_profile(name, landscape):
+    global WIDTH,HEIGHT,profile
+    # Rotation and display overrides are asynchronous. Read actual screencap dimensions.
+    for _ in range(20):
+        raw = adb("exec-out","screencap","-p")
+        if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            w,h=struct.unpack_from(">II",raw,16)
+            if (w>h if landscape else h>w):
+                WIDTH,HEIGHT,profile=w,h,name
+                png_dimensions(raw)
+                return
+        time.sleep(.5)
+    raise RuntimeError("Profile screenshot orientation did not settle: "+name)
+
+def home_profile(name, profile_name, landscape):
+    # The launcher can remain portrait-locked: start Satchel before sampling rotation.
+    launch("Infinite worlds. One satchel.")
+    refresh_profile(profile_name,landscape)
+    capture(name,"Infinite worlds. One satchel.")
+
+try:
+    shell("am","force-stop",PACKAGE)
+    shell("settings","put","system","font_scale","1.5")
+    if float(shell("settings","get","system","font_scale")) != 1.5:
+        raise RuntimeError("Large font override not active")
+    home_profile("21-large-text-home","phone-portrait-font-1.5",False)
+    tap("Inventory")
+    capture("22-large-text-inventory","New item",scroll=True)
+
+    shell("am","force-stop",PACKAGE)
+    shell("settings","put","system","font_scale","1.0")
+    shell("settings","put","system","user_rotation","1")
+    home_profile("23-landscape-home","phone-landscape",True)
+    if (WIDTH,HEIGHT) != (default_height,default_width):
+        raise RuntimeError("Landscape dimensions differ from rotated baseline")
+    tap("Adventure preview")
+    capture("24-landscape-adventure-library","My Adventures",scroll=True)
+
+    shell("am","force-stop",PACKAGE)
+    shell("settings","put","system","user_rotation","0")
+    # Simulate a tablet-class 800dp-wide portrait window, not a physical tablet.
+    shell("wm","size","1200x1920")
+    shell("wm","density","240")
+    if "Override size: 1200x1920" not in shell("wm","size") or "Override density: 240" not in shell("wm","density"):
+        raise RuntimeError("Simulated tablet display override not active")
+    home_profile("25-tablet-home","simulated-tablet-portrait",False)
+    tap("Initiative tracker")
+    capture("26-tablet-initiative","Current turn: QA-Rook",scroll=True)
+finally:
+    shell("am","force-stop",PACKAGE)
+    # This is an explicitly disposable emulator; nevertheless restore original overrides.
+    size_override=re.search(r"Override size: (\d+x\d+)",default_size)
+    density_override=re.search(r"Override density: (\d+)",default_density)
+    shell("wm","size",size_override.group(1) if size_override else "reset")
+    shell("wm","density",density_override.group(1) if density_override else "reset")
+    shell("settings","put","system","user_rotation","0")
+    if default_font == "null":
+        shell("settings","delete","system","font_scale")
+    else:
+        shell("settings","put","system","font_scale",default_font)
+
+expected |= {name+".png" for name in (
+    "21-large-text-home","22-large-text-inventory","23-landscape-home",
+    "24-landscape-adventure-library","25-tablet-home","26-tablet-initiative")}
+if len(receipt["images"]) != len(expected) or {i["name"] for i in receipt["images"]} != expected or {p.name for p in out.glob("*.png")} != expected:
+    raise RuntimeError("Incomplete responsive visual capture")
+for name,data in saved.items():
+    if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
+        raise RuntimeError("Responsive profile unexpectedly altered fixture "+name)
+print("VISUAL_RESPONSIVE PASS: 26 total screenshots, six responsive profile views",flush=True)
