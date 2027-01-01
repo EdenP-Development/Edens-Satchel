@@ -327,7 +327,7 @@ try:
         raise RuntimeError("Landscape dimensions differ from rotated baseline")
     capture("23-landscape-home","Infinite worlds. One satchel.")
     tap("Adventure preview")
-    capture("24-landscape-adventure-library","My Adventures",scroll=True)
+    capture("24-landscape-adventure-library","Back to Satchel")
 finally:
     shell("am","force-stop",PACKAGE)
     # This is an explicitly disposable emulator; nevertheless restore original overrides.

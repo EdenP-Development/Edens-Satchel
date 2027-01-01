@@ -5,10 +5,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+
+/** Reset only when switching destinations; retain the active destination's position on recreation. */
+@Composable
+internal fun rememberDestinationScrollState(destination:String):ScrollState =
+    rememberSaveable(destination,saver=ScrollState.Saver) { ScrollState(0) }
 
 /** Small-screen content can scroll only by its actual overflow.
  * No fixed content height or forced extra scroll range. Caller supplies safe insets.

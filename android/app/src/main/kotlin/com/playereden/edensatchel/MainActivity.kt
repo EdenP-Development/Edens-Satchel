@@ -875,17 +875,34 @@ class MainActivity : ComponentActivity() {
                 if (brandingVisible) {
                     SatchelStartupBranding { brandingVisible = false }
                 } else Scaffold { padding ->
-                    ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                        var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var creativeOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var encounterOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var inventoryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var charactersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var authoringOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var diagnosticsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var creativeOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var encounterOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var inventoryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var charactersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var authoringOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var diagnosticsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    // A fresh destination must not inherit the previous tool's scroll offset.
+                    val destination=when {
+                        !recoveryReady -> "recovery"
+                        backupOpen -> "backup"
+                        adventureOpen && authoringOpen -> "authoring"
+                        adventureOpen -> adventureLocation?.let { location ->
+                            "adventure:${location.key.digest}:${location.slot}:${adventureRun?.sceneId.orEmpty()}"
+                        } ?: "adventure-library"
+                        creativeOpen -> "creative"
+                        encounterOpen -> "encounter"
+                        inventoryOpen -> "inventory"
+                        charactersOpen -> "characters"
+                        countersOpen -> "counters"
+                        trayOpen -> "dice"
+                        else -> "home"
+                    }
+                    val destinationScroll=rememberDestinationScrollState(destination)
+                    ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),destinationScroll) {
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
                             Text(if(recoveryBusy) (if(backupBusy) "Restoring backup…" else "Checking saved data…") else "Recovery required. Your existing records are protected.",

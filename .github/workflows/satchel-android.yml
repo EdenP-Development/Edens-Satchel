@@ -102,7 +102,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front none
           disable-animations: true
           script: |
-            cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 31
+            cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 32
             cd "$GITHUB_WORKSPACE/android" && EDEN_DISPOSABLE_CI=1 python scripts/cold_restart.py
 
   startup-smoke:
