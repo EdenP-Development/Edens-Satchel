@@ -32,3 +32,6 @@ All 18 hashes matched receipt for [visual artifact 18376745460](https://github.c
 
 ## Runtime palette candidate
 ES-PLAYTEST-03D applies the measured exact color roles to the shared Material theme, adding an instrumentation assertion for role identities and 23 opaque color ratios. All existing functional routes and controls remain. Compare actual captured screens to prior visual artifacts; no claim of rendered color or accessibility acceptance until inspected.
+
+## Adventure illustration candidate
+[The Crossroads](../design/visuals/lantern-road-crossroads.webp) is an original visual candidate for the first built-in The Lantern Road scene, kept outside runtime. A traveler holds a lantern beside supplies at a dusk road fork; no baked-in story text. Future artwork binding must match exact built-in definition and scene identity, keep text/choices accessible, and fall back gracefully for unmapped/imported adventures. No runtime alteration, no additional compile run. Private APK delivery and owner recovery remain separate signing gates.
