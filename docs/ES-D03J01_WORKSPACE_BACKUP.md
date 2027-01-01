@@ -1,0 +1,17 @@
+# ES-D03J.01 — Comprehensive workspace backup foundation
+
+Scope: internal core section encoder/decoder only, no new export UI or public backup format. Preserve the current v1 tool backup, preview, exact-byte confirmation and rollback journal unchanged. No runtime storage writes. Do not describe current v1 backups as full workspace backups.
+
+## Live inventory and intended scope
+Fixed records in ProgressOwner: progress (legacy demo counter), table-counters, roll-history, preferences, characters, inventory, encounter, player-presets; all eight included in this candidate's typed section set. Existing codec validation, logical identities and next IDs retained; record byte ceilings reserve current LocalStore envelope. Section payloads are canonical UTF-8 and exact required names, not filesystem paths. Reject missing, unknown, oversize, malformed or noncanonical data. No integrity/authenticity claim for this internal section layer; a future container must bind all sections and media to a checked manifest.
+
+Not yet covered: creative collection metadata and referenced normalized PNGs (digest and dimensions, 4 MiB each/64 MiB aggregate current store limits), adventure definitions and independent run slots (validate pinned ID/revision/digest and run-slot identity, preserve built-in and imported definitions). Never include temporary camera files, provider URIs, cache, journals, credentials, logs, device/session state or arbitrary files. Missing/corrupt source data must block full export rather than substitute empty defaults; unreferenced media must not be swept during restore. Selective adventure definition exchange remains separate.
+
+## Subsequent acceptance
+1. Define complete versioned container and manifest; bounded entry count, payload/aggregate limits, exact allowlisted names, no traversal or executable imports, reject duplicates/unknown entries and checksum mismatch. Do not promote this eight-section set as a full archive.
+2. Stage and validate every record and media reference on the exclusive ProgressOwner queue; retain exact inspected bytes or protected staging across confirmation. Preview scope/counts and clear replacement warning; preserve original file until readback succeeds.
+3. Design a journaled all-record transaction, fault inject every write and restart boundary, recover before exposing any workspace, preserve unrelated data and existing v1 restore behavior. Include adventure registry/run cache invalidation and media dependencies. Reference hub toolkit backup rollback patterns, not a shared runtime dependency.
+4. Android SAF provider import/export, cancellation, malformed archive, exact cold restart, wrong version, interrupted restore, and real upgrade acceptance; physical QA still separate.
+
+## Signing and integration
+Main 03090e7a6c9b4b5952d8f2f2f001a16fe97ff22e accepted: Android 50434631620 all three jobs green; log counts 126 core,15 app JVM,6 retry,7 guard,29 native,5 startup,26 integrated =214; synthetic signing and wrong certificate rejection passed. Pages 50434630110 all three jobs green; no live browser validation. Hub 3ed53a5c1f36644b363dbc57a98629c5d531eb47: registry and ECO-05E.3 reviewed; v0.4 pilot Linux acceptance not stable promotion. No product toolchain change. Public repository means public Actions artifacts cannot be treated as private delivery. Keep signing unprovisioned; owner-local signing or private delivery architecture remains a decision. No real signing/private key, distribution, store or license changes.
