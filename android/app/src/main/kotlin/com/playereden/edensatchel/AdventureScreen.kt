@@ -1,10 +1,13 @@
 package com.playereden.edensatchel
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,16 @@ internal object PreviewAdventure {
     val engine=AdventureEngine(definition)
 }
 
+/** Optional decorative artwork for the exact built-in definition; never match imported titles. */
+internal fun builtInSceneArt(key:AdventureKey,sceneId:String):Int? {
+    if(key!=BuiltInAdventures.lanternKey) return null
+    return when(sceneId) {
+        "crossroads" -> R.drawable.lantern_road_crossroads
+        "bridge" -> R.drawable.lantern_road_bridge
+        else -> null
+    }
+}
+
 @Composable
 internal fun AdventureScreen(adventure:ValidatedAdventure,run:AdventureRun?,status:ReadStatus,busy:Boolean,active:Boolean,message:String,
     onStart:()->Unit,onChoice:(AdventureChoice)->Unit,onReload:()->Unit,onBack:()->Unit) {
@@ -45,7 +58,12 @@ internal fun AdventureScreen(adventure:ValidatedAdventure,run:AdventureRun?,stat
         return
     }
     val scene=adventure.definition.scenes.first { it.id==run.sceneId }
+    val sceneArt=remember(adventure,scene.id) { builtInSceneArt(AdventureKey.of(adventure),scene.id) }
     Card(Modifier.fillMaxWidth()) {
+        sceneArt?.let { art ->
+            Image(painter=painterResource(art),contentDescription=null,contentScale=ContentScale.Crop,
+                modifier=Modifier.fillMaxWidth().height(156.dp).testTag("adventure-scene-art"))
+        }
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(scene.title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() }.testTag("adventure-scene"))
             Text(scene.narrative,style=MaterialTheme.typography.bodyLarge)

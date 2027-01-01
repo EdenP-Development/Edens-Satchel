@@ -13,3 +13,7 @@ Original generated artwork for the first built-in Lantern Road scene, The Crossr
 ## `lantern-road-bridge.webp`
 
 Original generated illustration for The Old Bridge in The Lantern Road. Main road crosses an old stone bridge at dusk, with a dark passage at the left approach (illustrative, not an exact spatial map). No player or lantern shown, so it is compatible with either route/inventory state. Source PNG 1672×941 SHA256 `73f605952b1049ff1efbb492818f76d629098fa213f0025b4b0fe64b2b7ac615`; WebP quality 84, no resize, 338462 bytes, SHA256 `83895d475571cbaf60b30bf36b9e28bb57dcaeae5fa18ff27dbda1f36a5e5348`, Git blob `582e121f2e1a8cca55ffd6d9064444baaca1e91d`. Manually reviewed illustration candidate. Bind with exact BuiltInAdventures.lanternKey and `bridge` scene ID, leave conditions and text untouched; no use for imported definitions matching only title. Not yet in app.
+
+## Runtime candidate
+
+ES-PLAYTEST-04C copies both exact scene WebP blobs into `android/app/src/main/res/drawable-nodpi/` with underscore resource names. Exact built-in key and scene ID binding; 156dp decorative crop above native text. Await rendered screenshots and functional regression; no art for unmapped endings or unrelated adventures.
