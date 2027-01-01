@@ -885,6 +885,7 @@ class MainActivity : ComponentActivity() {
                         var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         var authoringOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        var diagnosticsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
                             Text(if(recoveryBusy) (if(backupBusy) "Restoring backup…" else "Checking saved data…") else "Recovery required. Your existing records are protected.",
@@ -992,15 +993,7 @@ class MainActivity : ComponentActivity() {
                             onCreative = { creativeOpen = true }, onEncounter = { encounterOpen = true },
                             onInventory = { inventoryOpen = true }, onCharacters = { charactersOpen = true },
                             onBackup = { backupOpen = true }, onAdventure = { adventureOpen = true })
-                        HorizontalDivider()
-                        Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                        if (!busy || writable) Text(stringResource(R.string.count, count))
-                        Button(onClick = ::increment, enabled = active && !busy && writable,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("progress-action")) {
-                            Text(stringResource(R.string.increment))
-                        }
-                        Text(stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        HorizontalDivider()
+                        Text("Accessibility", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         val motionLabel = stringResource(R.string.reduce_motion)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.reduce_motion), Modifier.weight(1f))
@@ -1009,7 +1002,20 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = motionLabel })
                         }
                         Text(stringResource(prefsMessage), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        Text(stringResource(if (active) R.string.foreground_active else R.string.foreground_paused))
+                        OutlinedButton(onClick={ diagnosticsOpen = !diagnosticsOpen }, enabled=active,
+                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("toggle-diagnostics")) {
+                            Text(if(diagnosticsOpen) "Hide diagnostics" else "Diagnostics")
+                        }
+                        if(diagnosticsOpen) {
+                            Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                            if (!busy || writable) Text(stringResource(R.string.count, count))
+                            Button(onClick = ::increment, enabled = active && !busy && writable,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("progress-action")) {
+                                Text(stringResource(R.string.increment))
+                            }
+                            Text(stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            Text(stringResource(if (active) R.string.foreground_active else R.string.foreground_paused))
+                        }
                         }
                     }
                 }

@@ -18,7 +18,7 @@ def node(text):
         xml=adb("exec-out","cat","/sdcard/eden-starter-window.xml")
         for n in ET.fromstring(xml).iter("node"):
             if n.get("text")==text: return n
-        if text in {"Progress ready.","Count: 0","Count: 1","Add one","Saved locally.","Preferences ready.","Tabletop counters","Dice tray","Satchel backup","Adventure preview"}:
+        if text in {"Diagnostics","Progress ready.","Count: 0","Count: 1","Add one","Saved locally.","Preferences ready.","Tabletop counters","Dice tray","Satchel backup","Adventure preview"}:
             size=shell("wm","size")
             w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
             start,end=(.78,.35) if attempts%6<3 else (.35,.78)
@@ -43,6 +43,7 @@ if not shell("pm","path",PACKAGE).startswith("package:"):
 try:
     if shell("pm","clear",PACKAGE)!="Success": raise RuntimeError("Fixture reset failed")
     launch()
+    tap("Diagnostics")
     node("Progress ready.")
     node("Count: 0")
     coords=list(map(int,re.findall(r"\d+",node("Add one").get("bounds",""))))
@@ -57,6 +58,7 @@ try:
     stopped=subprocess.run(["adb","-s",SERIAL,"shell","pidof",PACKAGE],capture_output=True,timeout=30)
     if stopped.returncode!=1 or stopped.stdout.strip(): raise RuntimeError("Process stop not verified")
     launch()
+    tap("Diagnostics")
     node("Progress ready.")
     node("Count: 1")
     if record()!=before: raise RuntimeError("Record changed on restart")

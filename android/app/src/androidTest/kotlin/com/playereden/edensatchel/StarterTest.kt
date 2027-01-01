@@ -41,7 +41,13 @@ class StarterTest {
         compose.waitUntil(10000) { runCatching { compose.onNodeWithText(text).assertExists(); true }.getOrDefault(false) }
         compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     }
+    private fun openDiagnostics() {
+        waitText("At the table")
+        compose.onNodeWithTag("toggle-diagnostics").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("Hide diagnostics").assertExists()
+    }
     @Test fun counterInteractionAndRecreation() {
+        openDiagnostics()
         waitText("Progress ready.")
         compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Add one").performScrollTo().assertIsEnabled().performClick()
@@ -52,6 +58,7 @@ class StarterTest {
         compose.onNodeWithText("Count: 1").performScrollTo().assertIsDisplayed()
     }
     @Test fun malformedRecordBlocksUiWrites() {
+        openDiagnostics()
         waitText("Progress ready.")
         val bytes = "broken".toByteArray()
         file.writeBytes(bytes)
@@ -61,6 +68,7 @@ class StarterTest {
         assertArrayEquals(bytes,file.readBytes())
     }
     @Test fun preferencesPersistIndependentlyAcrossRecreation() {
+        openDiagnostics()
         waitText("Progress ready.")
         waitText("Preferences ready.")
         val toggle = compose.onNodeWithContentDescription("Reduce motion")
@@ -74,6 +82,7 @@ class StarterTest {
         compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
     }
     @Test fun pauseAndResumeGate() {
+        openDiagnostics()
         waitText("Progress ready.")
         waitText("Foreground active.")
         val scenario = compose.activityRule.scenario
@@ -137,6 +146,7 @@ class StarterTest {
         compose.onNodeWithText("Count: 0").performScrollTo().assertIsDisplayed()
     }
     @Test fun invalidPreferencesDoNotBlockProgress() {
+        openDiagnostics()
         waitText("Preferences ready.")
         val raw = "bad preference record".toByteArray()
         prefsFile.writeBytes(raw)
@@ -149,6 +159,7 @@ class StarterTest {
         assertArrayEquals(raw,prefsFile.readBytes())
     }
     @Test fun nativeControlsHaveMinimumTargets() {
+        openDiagnostics()
         waitText("Progress ready.")
         waitText("Preferences ready.")
         compose.onNodeWithTag("progress-action").performScrollTo().assertHeightIsAtLeast(48.dp)
@@ -162,6 +173,12 @@ class StarterTest {
             compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
                 .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
+        compose.onNodeWithTag("progress-action").assertDoesNotExist()
+        compose.onNodeWithTag("toggle-diagnostics").performScrollTo().assertHeightIsAtLeast(48.dp)
+        openDiagnostics()
+        compose.onNodeWithTag("progress-action").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("toggle-diagnostics").performScrollTo().performClick()
+        compose.onNodeWithTag("progress-action").assertDoesNotExist()
     }
 
 }

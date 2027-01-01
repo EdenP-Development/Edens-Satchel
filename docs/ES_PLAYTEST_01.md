@@ -17,3 +17,6 @@ See [issue #5](https://github.com/EdenP-Development/Edens-Satchel/issues/5). Bas
 
 ## Populated visual evidence candidate
 The expanded lane retains all ten original comparison views before inserting disposable synthetic data for four more populated views, character editor, cancelled encounter confirmation and actual built-in adventure scenes (18 total). Creative screenshot uses metadata only, not a real photo; populated media/portrait styling and device review remain future work. Source/device and PNG hashes retained; no runtime change.
+
+## Product home cleanup candidate
+Accessibility / reduce-motion remains visible. Developer demonstration and foreground status are kept for diagnostics and existing data/recovery coverage, but are hidden by default behind an explicit Diagnostics action. Tests exercise disclosure, recreation, and exact cold restart. Pending actual visual and functional acceptance.
