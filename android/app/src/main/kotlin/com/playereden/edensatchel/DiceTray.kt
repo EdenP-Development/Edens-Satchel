@@ -205,7 +205,8 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, ta
                 Text(if (rolling) "Rolling…" else "Roll ${quantity}D$sides"+when {modifier>0->" + $modifier";modifier<0->" − ${-modifier}";else->""})
             }
             if(faces.isNotEmpty()) {
-                Surface(color=MaterialTheme.colorScheme.background,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+                Surface(color=MaterialTheme.colorScheme.background,shape=MaterialTheme.shapes.medium,
+                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant),modifier=Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp).semantics { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         if (rolling) {
                             val p = progress.value
@@ -221,16 +222,26 @@ internal fun DiceTray(active: Boolean, reduceMotion: Boolean, sound: Boolean, ta
                             }
                             Text("Rolling dice…")
                         } else {
-                        Text("${faces.size}D$lastSides result")
-                        val settledDie=Die.entries.first { it.sides==lastSides }
-                        faces.toList().chunked(3).forEachIndexed { rowIndex, row ->
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                                row.forEachIndexed { column, face -> SettledDie(settledDie,face,rowIndex*3+column) }
+                            Text("${faces.size}D$lastSides result",style=MaterialTheme.typography.labelLarge,
+                                color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            // Resolve once, and keep the most important result above the entire dice grid.
+                            Text("Total: ${faces.sum()+lastModifier}",style=MaterialTheme.typography.headlineLarge,
+                                color=Gold,fontWeight=FontWeight.Bold,modifier=Modifier.testTag("dice-total"))
+                            Text("Subtotal: ${faces.sum()} • Modifier: $lastModifier",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            HorizontalDivider(Modifier.padding(vertical=4.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                            val settledDie=Die.entries.first { it.sides==lastSides }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val columns=(maxWidth/64.dp).toInt().coerceIn(1,5)
+                                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    faces.toList().chunked(columns).forEachIndexed { rowIndex, row ->
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                                            row.forEachIndexed { column, face -> SettledDie(settledDie,face,rowIndex*columns+column) }
+                                        }
+                                    }
+                                }
                             }
-                        }
-                        Text("Total: ${faces.sum()+lastModifier}",style=MaterialTheme.typography.headlineLarge,color=Gold,modifier=Modifier.testTag("dice-total"))
-                        Text("Faces: "+faces.joinToString(", "),modifier=Modifier.testTag("dice-faces"))
-                        Text("Subtotal: ${faces.sum()} • Modifier: $lastModifier")
+                            Text("Faces: "+faces.joinToString(", "),modifier=Modifier.testTag("dice-faces"))
                         }
                     }
                 }

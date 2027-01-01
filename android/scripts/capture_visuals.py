@@ -29,12 +29,12 @@ def tree():
     shell("uiautomator", "dump", XML)
     return ET.fromstring(adb("exec-out", "cat", XML))
 
-def find(text, scroll=False, clickable=False):
+def find(text, scroll=False, clickable=False, description=False):
     for attempt in range(24):
         root = tree()
         parents = {child:parent for parent in root.iter() for child in parent}
         for n in root.iter("node"):
-            if n.get("package") != PACKAGE or n.get("text") != text:
+            if n.get("package") != PACKAGE or n.get("content-desc" if description else "text") != text:
                 continue
             if clickable:
                 while n is not None and n.get("clickable") != "true":
@@ -50,8 +50,8 @@ def find(text, scroll=False, clickable=False):
         time.sleep(.3)
     raise RuntimeError("Satchel screen/control not found: " + text)
 
-def tap(text):
-    x1,y1,x2,y2 = find(text, scroll=True, clickable=True)
+def tap(text, description=False):
+    x1,y1,x2,y2 = find(text, scroll=True, clickable=True, description=description)
     shell("input", "tap", (x1+x2)//2, (y1+y2)//2)
 
 def png_dimensions(data):
@@ -198,17 +198,52 @@ tap("Begin adventure")
 capture("17-adventure-crossroads", "The Crossroads")
 tap("Help the traveler")
 capture("18-adventure-bridge", "The Old Bridge")
+# Read-only comparison is complete before making intentionally new synthetic rolls.
+for name,data in fixtures.items():
+    if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
+        raise RuntimeError("Capture unexpectedly altered fixture "+name)
+
+def capture_roll(name, anchor):
+    find(anchor, scroll=True)
+    shell("input", "swipe", WIDTH//2, int(HEIGHT*.78), WIDTH//2, int(HEIGHT*.34), 350)
+    capture(name, anchor)
+
+launch()
+tap("Dice tray")
+tap("Roll 1D20")
+capture_roll("19-d20-result", "1D20 result")
+launch()
+tap("Dice tray")
+tap("D100")
+tap("Increase Quantity", description=True)
+tap("Roll 2D100")
+capture_roll("20-d100-pair-result", "2D100 result")
 expected = {
     "01-home", "02-dice", "03-roll-history", "04-counters", "05-characters",
     "06-inventory", "07-initiative", "08-creative", "09-adventures", "10-backup",
     "11-characters-populated", "12-inventory-populated", "13-initiative-active",
     "14-creative-populated", "15-character-editor", "16-encounter-confirmation",
     "17-adventure-crossroads", "18-adventure-bridge",
+    "19-d20-result", "20-d100-pair-result",
 }
 expected = {name+".png" for name in expected}
 if len(receipt["images"]) != len(expected) or {i["name"] for i in receipt["images"]} != expected or {p.name for p in out.glob("*.png")} != expected:
     raise RuntimeError("Incomplete visual capture")
+# The roll-history fixture must change through the actual app; other seeded records must not.
 for name,data in fixtures.items():
-    if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
+    actual=adb("exec-out","run-as",PACKAGE,"cat","files/"+name)
+    if name=="roll-history.record":
+        rows=actual.splitlines()
+        original=data.splitlines()
+        if rows[:2]!=original[:2] or rows[4:]!=original[2:] or len(rows)!=len(original)+2:
+            raise RuntimeError("Expected exactly two new rolls, preserving earlier history")
+        for row,sides,count in [(rows[2],100,2),(rows[3],20,1)]:
+            fields=row.split(b":")
+            if len(fields)!=3 or fields[:2]!=[str(sides).encode(),b"0"]:
+                raise RuntimeError("Unexpected recorded roll identity")
+            values=[int(v) for v in fields[2].split(b",")]
+            if len(values)!=count or not all(1<=v<=sides for v in values):
+                raise RuntimeError("Unexpected recorded roll values")
+    elif actual != data:
         raise RuntimeError("Capture unexpectedly altered fixture "+name)
-print("VISUAL_BASELINE PASS: 18 synthetic screenshots with source/device receipt",flush=True)
+print("VISUAL_BASELINE PASS: 20 synthetic screenshots with source/device receipt",flush=True)
