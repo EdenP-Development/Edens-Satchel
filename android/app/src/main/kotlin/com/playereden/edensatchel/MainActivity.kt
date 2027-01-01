@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -863,19 +864,45 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = SatchelColors) {
                 var brandingVisible by remember { mutableStateOf(savedInstanceState == null && android.animation.ValueAnimator.areAnimatorsEnabled()) }
+                // The app uses its own dark palette; system theme alone cannot select legible icons.
+                // Branding is deliberately light, so switch the icon appearance with the actual surface.
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = brandingVisible
+                        isAppearanceLightNavigationBars = brandingVisible
+                    }
+                }
                 if (brandingVisible) {
                     SatchelStartupBranding { brandingVisible = false }
                 } else Scaffold { padding ->
-                    ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                        var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var creativeOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var encounterOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var inventoryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var charactersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        var authoringOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var trayOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var creativeOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var encounterOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var inventoryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var charactersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var countersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var backupOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var adventureOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var authoringOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    var diagnosticsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    // A fresh destination must not inherit the previous tool's scroll offset.
+                    val destination=when {
+                        !recoveryReady -> "recovery"
+                        backupOpen -> "backup"
+                        adventureOpen && authoringOpen -> "authoring"
+                        adventureOpen -> adventureLocation?.let { location ->
+                            "adventure:${location.key.digest}:${location.slot}:${adventureRun?.sceneId.orEmpty()}"
+                        } ?: "adventure-library"
+                        creativeOpen -> "creative"
+                        encounterOpen -> "encounter"
+                        inventoryOpen -> "inventory"
+                        charactersOpen -> "characters"
+                        countersOpen -> "counters"
+                        trayOpen -> "dice"
+                        else -> "home"
+                    }
+                    val destinationScroll=rememberDestinationScrollState(destination)
+                    ResponsiveContent(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),destinationScroll) {
                         if (!recoveryReady) {
                             Text("Eden's Satchel",style=MaterialTheme.typography.headlineMedium)
                             Text(if(recoveryBusy) (if(backupBusy) "Restoring backup…" else "Checking saved data…") else "Recovery required. Your existing records are protected.",
@@ -978,25 +1005,12 @@ class MainActivity : ComponentActivity() {
                                 onClearHistory={ changeHistory { emptyList() } },
                                 onBack = { trayOpen = false })
                         } else {
-                        Text("Eden's Satchel", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                        Text("Infinite worlds. One satchel.", color = MaterialTheme.colorScheme.primary)
-                        Button(onClick = { trayOpen = true }, enabled = active, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-dice")) { Text("Dice tray") }
-                        Button(onClick={countersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-counters")) { Text("Tabletop counters") }
-                        Button(onClick={creativeOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-creative")) { Text("Creative collection") }
-                        Button(onClick={encounterOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-encounter")) { Text("Initiative tracker") }
-                        Button(onClick={inventoryOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-inventory")) { Text("Inventory") }
-                        Button(onClick={charactersOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-characters")) { Text("Character library") }
-                        OutlinedButton(onClick={backupOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-backup")) { Text("Satchel backup") }
-                        OutlinedButton(onClick={adventureOpen=true},enabled=active,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-adventure")) { Text("Adventure preview") }
-                        HorizontalDivider()
-                        Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                        if (!busy || writable) Text(stringResource(R.string.count, count))
-                        Button(onClick = ::increment, enabled = active && !busy && writable,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("progress-action")) {
-                            Text(stringResource(R.string.increment))
-                        }
-                        Text(stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        HorizontalDivider()
+                        SatchelHomeMenu(enabled = active,
+                            onDice = { trayOpen = true }, onCounters = { countersOpen = true },
+                            onCreative = { creativeOpen = true }, onEncounter = { encounterOpen = true },
+                            onInventory = { inventoryOpen = true }, onCharacters = { charactersOpen = true },
+                            onBackup = { backupOpen = true }, onAdventure = { adventureOpen = true })
+                        Text("Accessibility", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         val motionLabel = stringResource(R.string.reduce_motion)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.reduce_motion), Modifier.weight(1f))
@@ -1005,7 +1019,20 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = motionLabel })
                         }
                         Text(stringResource(prefsMessage), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        Text(stringResource(if (active) R.string.foreground_active else R.string.foreground_paused))
+                        OutlinedButton(onClick={ diagnosticsOpen = !diagnosticsOpen }, enabled=active,
+                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("toggle-diagnostics")) {
+                            Text(if(diagnosticsOpen) "Hide diagnostics" else "Diagnostics")
+                        }
+                        if(diagnosticsOpen) {
+                            Text(stringResource(R.string.title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                            if (!busy || writable) Text(stringResource(R.string.count, count))
+                            Button(onClick = ::increment, enabled = active && !busy && writable,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("progress-action")) {
+                                Text(stringResource(R.string.increment))
+                            }
+                            Text(stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            Text(stringResource(if (active) R.string.foreground_active else R.string.foreground_paused))
+                        }
                         }
                     }
                 }

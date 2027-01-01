@@ -4,6 +4,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,6 +28,37 @@ class ResponsiveContentTest {
             }
         }
         compose.runOnIdle { assertEquals(0, scroll.maxValue) }
+    }
+    @Test fun destinationChangesResetScrollWithoutResettingOnRecomposition() {
+        val destination=mutableStateOf("home")
+        val unrelated=mutableStateOf(0)
+        lateinit var scroll:ScrollState
+        compose.setContent {
+            val current=rememberDestinationScrollState(destination.value)
+            SideEffect { scroll=current }
+            Box(Modifier.size(280.dp,140.dp)) {
+                ResponsiveContent(Modifier.fillMaxSize(),current) {
+                    Text("Unrelated ${unrelated.value}")
+                    repeat(24) { Text("Item "+it) }
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertTrue(scroll.maxValue>=100)
+            scroll.dispatchRawDelta(100f)
+            assertEquals(100,scroll.value)
+            unrelated.value++
+        }
+        compose.runOnIdle {
+            assertEquals(100,scroll.value)
+            destination.value="adventures"
+        }
+        compose.runOnIdle {
+            assertEquals(0,scroll.value)
+            scroll.dispatchRawDelta(100f)
+            destination.value="home"
+        }
+        compose.runOnIdle { assertEquals(0,scroll.value) }
     }
     @Test fun constrainedLargeTextHasRealOverflow() {
         val scroll = ScrollState(0)

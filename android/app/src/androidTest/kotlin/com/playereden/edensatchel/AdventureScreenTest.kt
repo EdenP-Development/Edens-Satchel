@@ -21,6 +21,12 @@ class AdventureScreenTest {
         compose.onNodeWithTag("adventure-scene").performScrollTo().assertTextEquals(title)
     }
     @Test fun journeyPersistsThroughRecreation() {
+        val lanternKey=BuiltInAdventures.lanternKey
+        assertEquals(R.drawable.lantern_road_crossroads,builtInSceneArt(lanternKey,"crossroads"))
+        assertEquals(R.drawable.lantern_road_bridge,builtInSceneArt(lanternKey,"bridge"))
+        assertNull(builtInSceneArt(lanternKey.copy(digest="0".repeat(64)),"crossroads"))
+        assertNull(builtInSceneArt(lanternKey.copy(revision=lanternKey.revision+1),"bridge"))
+        assertNull(builtInSceneArt(lanternKey,"sanctuary"))
         val file=File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,"adventure-preview.record")
         // Fresh instrumentation installation only; never erase an existing run.
         assertFalse("Expected fresh disposable adventure slot",file.exists())
@@ -28,8 +34,10 @@ class AdventureScreenTest {
         compose.waitUntil(10000) { compose.onAllNodesWithText("Ready to begin.").fetchSemanticsNodes().isNotEmpty() }
         click("start-adventure")
         scene("The Crossroads")
+        compose.onNodeWithTag("adventure-scene-art").assertExists()
         click("adventure-choice-help")
         scene("The Old Bridge")
+        compose.onNodeWithTag("adventure-scene-art").assertExists()
         compose.onNodeWithText("Lantern: 1").performScrollTo().assertExists()
         val before=file.readBytes()
         val codec=AdventureRunCodec(PreviewAdventure.definition)
@@ -38,9 +46,11 @@ class AdventureScreenTest {
         assertEquals(1,run.inventory["lantern"])
         compose.activityRule.scenario.recreate()
         scene("The Old Bridge")
+        compose.onNodeWithTag("adventure-scene-art").assertExists()
         assertArrayEquals(before,file.readBytes())
         click("adventure-choice-passage")
         scene("The Hidden Sanctuary")
+        compose.onNodeWithTag("adventure-scene-art").assertDoesNotExist()
         compose.onNodeWithText("Adventure complete").performScrollTo().assertExists()
         val end=codec.decode(file.readText().split('\n',limit=3)[2])
         assertEquals(2L,end.revision)
@@ -83,6 +93,7 @@ class AdventureScreenTest {
             compose.onNodeWithText("Back to adventures").performScrollTo().performClick()
             click("start-breakfast")
             scene("The Breakfast Square")
+            compose.onNodeWithTag("adventure-scene-art").assertDoesNotExist()
             actions.forEachIndexed { index,choice ->
                 if(slot==2&&index==1) compose.onNodeWithTag("adventure-choice-negotiate").assertDoesNotExist()
                 click("adventure-choice-"+choice)

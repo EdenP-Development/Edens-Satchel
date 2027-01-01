@@ -102,7 +102,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front none
           disable-animations: true
           script: |
-            cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 29
+            cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 32
             cd "$GITHUB_WORKSPACE/android" && EDEN_DISPOSABLE_CI=1 python scripts/cold_restart.py
 
   startup-smoke:
@@ -142,3 +142,48 @@ jobs:
           disable-animations: false
           script: |
             cd "$GITHUB_WORKSPACE/android" && python scripts/run_native_apks.py "$RUNNER_TEMP/satchel-ci" 5 startup
+
+  visual-baseline:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/es-playtest-visual-baseline' || github.ref == 'refs/heads/feature/es-playtest-home')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: satchel-ci-apks
+          path: ${{ runner.temp }}/satchel-ci
+      - name: Verify exact build handoff
+        run: |
+          cd "$RUNNER_TEMP/satchel-ci"
+          sha256sum --strict -c SHA256SUMS
+          test "$(cat revision.txt)" = "$GITHUB_SHA"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: false
+          script: EDEN_DISPOSABLE_CI=1 python android/scripts/capture_visuals.py "$RUNNER_TEMP/satchel-ci" "$RUNNER_TEMP/satchel-visuals"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: satchel-visual-baseline
+          path: ${{ runner.temp }}/satchel-visuals/
+          if-no-files-found: error
+          retention-days: 14

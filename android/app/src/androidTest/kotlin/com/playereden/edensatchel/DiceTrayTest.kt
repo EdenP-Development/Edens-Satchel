@@ -97,10 +97,15 @@ class DiceTrayTest {
         clickTag("roll-dice")
         val faces=text("dice-faces").substringAfter("Faces: ").split(", ")
         assertEquals(2,faces.size)
+        compose.onNodeWithText("2D100 result").assertExists()
+        assertEquals(faces.sumOf { it.toInt() },text("dice-total").substringAfter("Total: ").toInt())
+        compose.onNodeWithText("Subtotal: ${faces.sumOf { it.toInt() }} • Modifier: 0").assertExists()
         faces.forEachIndexed { index,face ->
             compose.onNodeWithTag("settled-face-$index").assertTextEquals(face)
         }
         compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("2D100 result").assertExists()
+        assertEquals(faces.sumOf { it.toInt() },text("dice-total").substringAfter("Total: ").toInt())
         faces.forEachIndexed { index,face ->
             compose.onNodeWithTag("settled-face-$index").assertTextEquals(face)
         }
