@@ -263,15 +263,24 @@ default_density = shell("wm","density")
 def refresh_profile(name, landscape):
     global WIDTH,HEIGHT,profile
     # Rotation and display overrides are asynchronous. Read actual screencap dimensions.
-    for _ in range(20):
+    observed = set()
+    for _ in range(40):
         raw = adb("exec-out","screencap","-p")
         if raw.startswith(b"\x89PNG\r\n\x1a\n"):
             w,h=struct.unpack_from(">II",raw,16)
+            observed.add((w,h))
             if (w>h if landscape else h>w):
                 WIDTH,HEIGHT,profile=w,h,name
                 png_dimensions(raw)
                 return
         time.sleep(.5)
+    print("PROFILE_ROTATION_DIAGNOSTIC",name,"observed",sorted(observed),
+          "user_rotation",shell("settings","get","system","user_rotation"),
+          "accelerometer_rotation",shell("settings","get","system","accelerometer_rotation"),
+          "wm_size",shell("wm","size"),flush=True)
+    for line in shell("dumpsys","window","displays").splitlines():
+        if any(key in line for key in ("mRotation=","mUserRotation","mFixedToUserRotation","mCurrentAppOrientation","mLastOrientation","DisplayInfo")):
+            print(line.strip(),flush=True)
     raise RuntimeError("Profile screenshot orientation did not settle: "+name)
 
 def home_profile(name, profile_name, landscape):
@@ -291,14 +300,6 @@ try:
 
     shell("am","force-stop",PACKAGE)
     shell("settings","put","system","font_scale","1.0")
-    shell("settings","put","system","user_rotation","1")
-    home_profile("23-landscape-home","phone-landscape",True)
-    if (WIDTH,HEIGHT) != (default_height,default_width):
-        raise RuntimeError("Landscape dimensions differ from rotated baseline")
-    tap("Adventure preview")
-    capture("24-landscape-adventure-library","My Adventures",scroll=True)
-
-    shell("am","force-stop",PACKAGE)
     shell("settings","put","system","user_rotation","0")
     # Simulate a tablet-class 800dp-wide portrait window, not a physical tablet.
     shell("wm","size","1200x1920")
@@ -308,6 +309,25 @@ try:
     home_profile("25-tablet-home","simulated-tablet-portrait",False)
     tap("Initiative tracker")
     capture("26-tablet-initiative","Current turn: QA-Rook",scroll=True)
+
+    # Restore phone geometry before testing landscape. The tablet evidence remains
+    # available even if the separate rotation check fails again.
+    shell("am","force-stop",PACKAGE)
+    size_override=re.search(r"Override size: (\d+x\d+)",default_size)
+    density_override=re.search(r"Override density: (\d+)",default_density)
+    shell("wm","size",size_override.group(1) if size_override else "reset")
+    shell("wm","density",density_override.group(1) if density_override else "reset")
+    launch("Infinite worlds. One satchel.")
+    # Setting the system preference alone did not rotate this API 36 AVD.
+    # Force WindowManager user rotation while the actual app is foregrounded.
+    print("Fixed rotation:",shell("cmd","window","fixed-to-user-rotation","enabled"),flush=True)
+    print("User rotation:",shell("cmd","window","user-rotation","lock","1"),flush=True)
+    refresh_profile("phone-landscape",True)
+    if (WIDTH,HEIGHT) != (default_height,default_width):
+        raise RuntimeError("Landscape dimensions differ from rotated baseline")
+    capture("23-landscape-home","Infinite worlds. One satchel.")
+    tap("Adventure preview")
+    capture("24-landscape-adventure-library","My Adventures",scroll=True)
 finally:
     shell("am","force-stop",PACKAGE)
     # This is an explicitly disposable emulator; nevertheless restore original overrides.
@@ -315,6 +335,8 @@ finally:
     density_override=re.search(r"Override density: (\d+)",default_density)
     shell("wm","size",size_override.group(1) if size_override else "reset")
     shell("wm","density",density_override.group(1) if density_override else "reset")
+    shell("cmd","window","user-rotation","lock","0")
+    shell("cmd","window","fixed-to-user-rotation","default")
     shell("settings","put","system","user_rotation","0")
     if default_font == "null":
         shell("settings","delete","system","font_scale")
