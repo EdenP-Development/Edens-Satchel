@@ -22,6 +22,12 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.check(GITHUB_RUN_NUMBER="2"), 100002)
         self.assertEqual(self.check(GITHUB_RUN_NUMBER="999899999"), 999999999)
 
+    def test_reviewed_main_push(self):
+        self.assertEqual(self.check(GITHUB_EVENT_NAME="push"), 100001)
+        for name, value in (("GITHUB_REF", "refs/heads/feature"), ("GITHUB_REPOSITORY", "fork/Edens-Satchel"), ("GITHUB_RUN_ATTEMPT", "2")):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.check(GITHUB_EVENT_NAME="push", **{name: value})
+
     def test_retry_rejected(self):
         for attempt in ("2", "3", "", "01"):
             with self.subTest(attempt=attempt), self.assertRaises(ValueError):
