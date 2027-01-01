@@ -1,0 +1,13 @@
+# ES-PLAYTEST-01 — First meaningful internal playtest
+
+Owner direction (2026-12-31): visuals are as important as functionality. Prepare a cohesive, useful mobile tabletop experience before the first persistent APK; do not wait for multiplayer or advanced mapping. Hub d28131ff1a00889a6cd3037d66d4e7e0c60d56c1 compared from cdee11e: Ledger/Anchor registry/backlog additions only. EDT-10 native visual capture recipe reviewed.
+
+## First playtest acceptance
+- Review actual app screenshots, not mockups: home, dice tray/history, counters, characters, inventory, initiative, creative collection, adventures, backup. Capture populated scenarios and key dialogs in subsequent passes.
+- Grounded fantasy visual identity, clear hierarchy, readable type, consistent color and controls, meaningful empty states, minimum 48dp touch controls, sensible phone/tablet layout. Home should be a useful organized satchel, not a flat developer demo list; retain existing routes and avoid hiding tools from users. Remove or relocate developer-only demonstration content only with test-aware changes.
+- Review dice geometry, results, feedback controls, adventure scene readability, creative art placement, and form/confirmation clarity. Verify physical audio, haptics and responsiveness separately. Include landscape and larger text/tablet acceptance before claiming full visual polish.
+- Preserve existing functional and persistence regression gates; current backup v1 clearly labels excluded data. Comprehensive portable workspace restoration continues as a separate work lane, not a prerequisite for a first limited playtest.
+- Stable isolated QA identity, owner recovery, trusted signing, controlled private delivery and verified update continuity; no public release. No credentials or real user records in public repo.
+- Baseline capture uses exact same-run debug APK, synthetic data only, validated PNG structure and source/device receipt. Captures intended to enable manual pixel review; no visual acceptance claimed until actual images inspected. Branch-only visual job avoids unrelated runs; no runtime change.
+
+PR #4 D03J.01 merged d9847b53e18b42b561bf650aeaea2d8b49ad77f6; exact reviewed head matched main content. 223 configured checks per candidate workflow and automatic code review no findings. Main CI pending at start of this checkpoint. Next: inspect visual artifacts, refine top priority screens and run full regression plus visual captures; then prepare owner signing and physical playtest. D03J.02 media/adventure backup remains next backup milestone.

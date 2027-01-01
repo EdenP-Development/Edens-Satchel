@@ -1,0 +1,163 @@
+"""Synthetic visual evidence from the exact disposable debug APK; never run on a phone."""
+import hashlib
+import json
+import os
+import pathlib
+import re
+import struct
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+import zlib
+
+PACKAGE = "com.playereden.edensatchel.debug"
+ACTIVITY = PACKAGE + "/com.playereden.edensatchel.MainActivity"
+SERIAL = os.environ.get("ANDROID_SERIAL", "")
+XML = "/sdcard/satchel-visual-window.xml"
+if os.environ.get("EDEN_DISPOSABLE_CI") != "1" or not re.fullmatch(r"emulator-\d+", SERIAL):
+    raise SystemExit("Explicit disposable CI emulator required")
+
+def adb(*args, timeout=45):
+    return subprocess.check_output(["adb", "-s", SERIAL, *map(str, args)], timeout=timeout)
+
+def shell(*args):
+    return adb("shell", *args).decode().strip()
+
+def tree():
+    shell("uiautomator", "dump", XML)
+    return ET.fromstring(adb("exec-out", "cat", XML))
+
+def find(text, scroll=False, clickable=False):
+    for attempt in range(24):
+        root = tree()
+        parents = {child:parent for parent in root.iter() for child in parent}
+        for n in root.iter("node"):
+            if n.get("package") != PACKAGE or n.get("text") != text:
+                continue
+            if clickable:
+                while n is not None and n.get("clickable") != "true":
+                    n = parents.get(n)
+                if n is None or n.get("enabled") != "true":
+                    continue
+            coords = list(map(int, re.findall(r"\d+", n.get("bounds", ""))))
+            if len(coords) == 4 and coords[2] > coords[0] and coords[3] > coords[1]:
+                return coords
+        if scroll and attempt >= 2:
+            start, end = (.78, .34) if attempt < 13 else (.34, .78)
+            shell("input", "swipe", WIDTH//2, int(HEIGHT*start), WIDTH//2, int(HEIGHT*end), 350)
+        time.sleep(.3)
+    raise RuntimeError("Satchel screen/control not found: " + text)
+
+def tap(text):
+    x1,y1,x2,y2 = find(text, scroll=True, clickable=True)
+    shell("input", "tap", (x1+x2)//2, (y1+y2)//2)
+
+def png_dimensions(data):
+    if len(data) < 10240 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RuntimeError("Missing or implausible screenshot")
+    at = 8
+    dimensions = None
+    has_data = False
+    while at + 12 <= len(data):
+        size = struct.unpack_from(">I", data, at)[0]
+        end = at + 12 + size
+        if end > len(data):
+            raise RuntimeError("Truncated PNG")
+        kind = data[at+4:at+8]
+        payload = data[at+8:at+8+size]
+        if zlib.crc32(kind + payload) != struct.unpack_from(">I",data,end-4)[0]:
+            raise RuntimeError("PNG CRC mismatch")
+        if kind == b"IHDR":
+            if at != 8 or size != 13:
+                raise RuntimeError("Invalid IHDR")
+            dimensions = struct.unpack_from(">II",payload)
+        elif kind == b"IDAT":
+            has_data = True
+        elif kind == b"IEND":
+            if end != len(data) or size or not has_data or dimensions != (WIDTH,HEIGHT):
+                raise RuntimeError("Unexpected screenshot dimensions or PNG structure")
+            return dimensions
+        at = end
+    raise RuntimeError("PNG IEND missing")
+
+if shell("getprop","ro.kernel.qemu") != "1":
+    raise SystemExit("Not an emulator")
+if len(sys.argv) != 3:
+    raise SystemExit("Usage: capture_visuals.py exact-apk-directory output-directory")
+source = pathlib.Path(sys.argv[1])
+out = pathlib.Path(sys.argv[2])
+out.mkdir(parents=True,exist_ok=False)
+revision = (source/"revision.txt").read_text().strip()
+if revision != os.environ.get("GITHUB_SHA") or not re.fullmatch(r"[0-9a-f]{40}",revision):
+    raise RuntimeError("Wrong source revision")
+print(adb("install","-r",source/"app.apk").decode(),flush=True)
+if shell("pm","clear",PACKAGE) != "Success":
+    raise RuntimeError("Disposable reset failed")
+shell("settings","put","system","accelerometer_rotation","0")
+shell("settings","put","system","user_rotation","0")
+WIDTH,HEIGHT = map(int,re.findall(r"(\d+)x(\d+)",shell("wm","size"))[-1])
+if HEIGHT <= WIDTH:
+    raise RuntimeError("Portrait display required")
+
+def launch():
+    shell("am","force-stop",PACKAGE)
+    shell("am","start","-W","-n",ACTIVITY)
+    find("Dice tray")
+
+launch()
+# Seed known records from already accepted cold_restart fixtures.
+shell("am","force-stop",PACKAGE)
+fixtures = {
+    "table-counters.record": b"eden-local\n1\n3\n1:19:UUEtSGVhbHRo\n2:125:UUFER29sZA==",
+    "roll-history.record": b"eden-local\n1\n20:2:17,8\n6:-1:4",
+    "preferences.record": b"eden-local\n1\ntrue,false,false",
+}
+for name,data in fixtures.items():
+    subprocess.run(["adb","-s",SERIAL,"shell","run-as",PACKAGE,"sh","-c","'cat > files/"+name+"'"],input=data,check=True,timeout=30)
+    if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
+        raise RuntimeError("Fixture write mismatch")
+
+receipt = {
+    "revision": revision, "apk_sha256": hashlib.sha256((source/"app.apk").read_bytes()).hexdigest(),
+    "package": PACKAGE, "synthetic_only": True, "emulator_model": shell("getprop","ro.product.model"),
+    "api": shell("getprop","ro.build.version.sdk"), "size": [WIDTH,HEIGHT],
+    "density": shell("wm","density"), "font_scale": shell("settings","get","system","font_scale"),
+    "images": []
+}
+def capture(name, anchor):
+    find(anchor)
+    time.sleep(.5)
+    find(anchor)
+    data = adb("exec-out","screencap","-p")
+    dimensions = png_dimensions(data)
+    path = out/(name+".png")
+    path.write_bytes(data)
+    receipt["images"].append({"name":path.name,"anchor":anchor,"dimensions":dimensions,"sha256":hashlib.sha256(data).hexdigest()})
+    (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+    print("VISUAL_CAPTURE PASS:",name,flush=True)
+
+launch()
+capture("01-home", "Dice tray")
+for name, action, anchor in [
+    ("02-dice", "Dice tray", "Choose your dice. Make your roll."),
+    ("04-counters", "Tabletop counters", "QA-Health"),
+    ("05-characters", "Character library", "New character"),
+    ("06-inventory", "Inventory", "New item"),
+    ("07-initiative", "Initiative tracker", "New participant"),
+    ("08-creative", "Creative collection", "New creation"),
+    ("09-adventures", "Adventure preview", "My Adventures"),
+    ("10-backup", "Satchel backup", "Keep a portable copy of your tabletop data."),
+]:
+    launch()
+    tap(action)
+    capture(name,anchor)
+    if name == "02-dice":
+        tap("Roll history (2)")
+        capture("03-roll-history", "Total: 27")
+if sorted(i["name"] for i in receipt["images"]) != sorted(p.name for p in out.glob("*.png")) or len(receipt["images"]) != 10:
+    raise RuntimeError("Incomplete visual capture")
+for name,data in fixtures.items():
+    if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
+        raise RuntimeError("Capture unexpectedly altered fixture "+name)
+print("VISUAL_BASELINE PASS: 10 synthetic screenshots with source/device receipt",flush=True)
