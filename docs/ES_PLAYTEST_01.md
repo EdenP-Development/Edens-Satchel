@@ -20,3 +20,6 @@ The expanded lane retains all ten original comparison views before inserting dis
 
 ## Product home cleanup candidate
 Accessibility / reduce-motion remains visible. Developer demonstration and foreground status are kept for diagnostics and existing data/recovery coverage, but are hidden by default behind an explicit Diagnostics action. Tests exercise disclosure, recreation, and exact cold restart. Pending actual visual and functional acceptance.
+
+## Home art candidate
+[Original generated satchel concept (WebP)](../design/visuals/satchel-home-concept.webp) is a proposed hero/background, not yet an in-app asset. Generated as a text-free still life with dark left negative space and focal objects on the right. Retain native title text, preserve route visibility, compare actual crops/contrast and font scaling, and avoid adding decoration that displaces the toolkit. See [candidate notes](../design/visuals/README.md).
