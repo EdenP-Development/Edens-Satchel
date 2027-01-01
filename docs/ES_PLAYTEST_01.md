@@ -14,3 +14,6 @@ PR #4 D03J.01 merged d9847b53e18b42b561bf650aeaea2d8b49ad77f6; exact reviewed he
 
 ## Actual visual triage
 See [issue #5](https://github.com/EdenP-Development/Edens-Satchel/issues/5). Baseline and grouped home ten-image sets have verified ZIP/PNG SHA256 receipts. Grouped home at 060b81f8 visibly improves route hierarchy at API 36 portrait, retains the starter demo below the primary routes and still has dark status icons. Next candidate fixes system bar icon appearance based on actual branding/app surface, with startup transition assertions. Not yet physical acceptance, populated screen review, or final art.
+
+## Populated visual evidence candidate
+The expanded lane retains all ten original comparison views before inserting disposable synthetic data for four more populated views, character editor, cancelled encounter confirmation and actual built-in adventure scenes (18 total). Creative screenshot uses metadata only, not a real photo; populated media/portrait styling and device review remain future work. Source/device and PNG hashes retained; no runtime change.

@@ -1,4 +1,5 @@
 """Synthetic visual evidence from the exact disposable debug APK; never run on a phone."""
+import base64
 import hashlib
 import json
 import os
@@ -113,10 +114,13 @@ fixtures = {
     "roll-history.record": b"eden-local\n1\n20:2:17,8\n6:-1:4",
     "preferences.record": b"eden-local\n1\ntrue,false,false",
 }
-for name,data in fixtures.items():
-    subprocess.run(["adb","-s",SERIAL,"shell","run-as",PACKAGE,"sh","-c","'cat > files/"+name+"'"],input=data,check=True,timeout=30)
-    if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
-        raise RuntimeError("Fixture write mismatch")
+def seed_records(records):
+    for name,data in records.items():
+        subprocess.run(["adb","-s",SERIAL,"shell","run-as",PACKAGE,"sh","-c","'cat > files/"+name+"'"],input=data,check=True,timeout=30)
+        if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
+            raise RuntimeError("Fixture write mismatch: "+name)
+
+seed_records(fixtures)
 
 receipt = {
     "revision": revision, "apk_sha256": hashlib.sha256((source/"app.apk").read_bytes()).hexdigest(),
@@ -155,9 +159,56 @@ for name, action, anchor in [
     if name == "02-dice":
         tap("Roll history (2)")
         capture("03-roll-history", "Total: 27")
-if sorted(i["name"] for i in receipt["images"]) != sorted(p.name for p in out.glob("*.png")) or len(receipt["images"]) != 10:
+# Preserve the original ten empty/baseline shots before adding synthetic populated records.
+# The first three records are the exact accepted cold_restart fixture formats/values.
+def pack(value):
+    return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+populated = {
+    "characters.record": ("eden-local\n1\n3\n1:"+pack("QA-Rook")+":"+pack("Scout")+":"+pack("Local journal")+":"+pack("Health")+":"+pack("7/12")+"\n2:"+pack("QA-Mira")+"::").encode(),
+    "inventory.record": ("eden-local\n1\n3\n1:4:"+pack("QA-Torch")+":"+pack("Supplies")+":"+pack("Keep dry")+"\n2:0:"+pack("QA-Rope")+"::").encode(),
+    "encounter.record": ("eden-local\n1\n3:2:1\n1:12:"+pack("QA-Rook")+"\n2:18:"+pack("QA-Mira")).encode(),
+    # CreativeCollectionCodec: id, kind, encoded name/notes, empty image digest, property pairs.
+    "creative.record": ("eden-local\n1\n3\n1:CREATURE:"+pack("QA-Warden")+":"+pack("Forest guardian")+":" + ":"+pack("Health")+":"+pack("24")+"\n2:PROP:"+pack("QA-Lantern")+":"+pack("Light source")+":").encode(),
+}
+shell("am","force-stop",PACKAGE)
+seed_records(populated)
+fixtures.update(populated)
+for name, action, anchor in [
+    ("11-characters-populated", "Character library", "QA-Rook"),
+    ("12-inventory-populated", "Inventory", "QA-Torch"),
+    ("13-initiative-active", "Initiative tracker", "Current turn: QA-Rook"),
+    ("14-creative-populated", "Creative collection", "QA-Warden"),
+]:
+    launch()
+    tap(action)
+    capture(name,anchor)
+    if name == "11-characters-populated":
+        tap("Edit character")
+        capture("15-character-editor", "Edit character")
+    if name == "13-initiative-active":
+        tap("End encounter")
+        capture("16-encounter-confirmation", "End encounter?")
+        tap("Cancel")
+
+# Actual built-in adventure flow on this disposable installation, not a fake scene.
+launch()
+tap("Adventure preview")
+tap("Begin adventure")
+capture("17-adventure-crossroads", "The Crossroads")
+tap("Help the traveler")
+capture("18-adventure-bridge", "The Old Bridge")
+expected = {
+    "01-home", "02-dice", "03-roll-history", "04-counters", "05-characters",
+    "06-inventory", "07-initiative", "08-creative", "09-adventures", "10-backup",
+    "11-characters-populated", "12-inventory-populated", "13-initiative-active",
+    "14-creative-populated", "15-character-editor", "16-encounter-confirmation",
+    "17-adventure-crossroads", "18-adventure-bridge",
+}
+expected = {name+".png" for name in expected}
+if len(receipt["images"]) != len(expected) or {i["name"] for i in receipt["images"]} != expected or {p.name for p in out.glob("*.png")} != expected:
     raise RuntimeError("Incomplete visual capture")
 for name,data in fixtures.items():
     if adb("exec-out","run-as",PACKAGE,"cat","files/"+name) != data:
         raise RuntimeError("Capture unexpectedly altered fixture "+name)
-print("VISUAL_BASELINE PASS: 10 synthetic screenshots with source/device receipt",flush=True)
+print("VISUAL_BASELINE PASS: 18 synthetic screenshots with source/device receipt",flush=True)
