@@ -26,3 +26,6 @@ Accessibility / reduce-motion remains visible. Developer demonstration and foreg
 
 ## Populated review and actual art integration candidate
 All 18 hashes matched receipt for [visual artifact 18376745460](https://github.com/EdenP-Development/Edens-Satchel/actions/runs/53075652840/artifacts/18376745460). Review of eight detail views identifies default purple highlights/cards inconsistent with theme, below-fold content (not evidence of clipping), plain story framing and clear editor/dialog/active-turn information. Home candidate embeds the exact local WebP as decorative imagery, with native text and dark scrim. For narrow/large-text layouts, title gets full width below artwork. Actual new screenshots, accessibility and on-device testing pending.
+
+## Palette candidate
+[Role and contrast table](../design/visuals/PALETTE.md) records explicit olive, brass, moss, copper and neutral Material color roles to remove unintended default purple from cards/active turns. Opaque text-pair design calculations exceed 4.5:1; actual pixel, focus and accessibility review remain pending. Wait for current runs before changing runtime theme.
