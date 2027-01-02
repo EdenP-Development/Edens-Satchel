@@ -1,0 +1,5 @@
+ES-QA-SIGN-05 — first persistent internal playtest APK
+Request: 2027-01-02
+Verified reviewed main: a6e90722289b8c685b42e653c9797d9f89d88af9
+Accepted main CI: 53168867766
+Owner-approved internal artifact delivery only; no release.
